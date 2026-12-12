@@ -1,0 +1,241 @@
+(() => {
+  const F = globalThis.FBAD;
+  const UNIT = '[aria-posinset]';
+  const MARGIN = 1500;
+  const MAX_SCANS = 5;
+
+  let settings = null;
+  let scanTimer = null;
+  const states = new WeakMap();
+  const revealed = new Set();
+
+  const all = (node, selector) => [...node.querySelectorAll(selector)];
+  const texts = (nodes) => nodes.map((n) => F.normalize(n.textContent)).filter((t) => t && t.length <= 30);
+  const roleText = (unit, role) =>
+    unit.querySelector(`[data-ad-rendering-role="${role}"]`)?.innerText || '';
+  const byId = (id) => document.getElementById(id);
+
+  function send(message) {
+    // 擴充功能重新載入後，舊的 content script 會失去連線。
+    if (!chrome.runtime?.id) return Promise.resolve(null);
+    return chrome.runtime.sendMessage(message).catch(() => null);
+  }
+
+  // --- 抽取 ---
+  function identity(unit) {
+    const part = (role) => unit.querySelector(`[data-ad-rendering-role="${role}"]`)?.textContent || '';
+    // 只取開頭：按「查看更多」後內文變長，身分不能跟著變。
+    const id = `${part('profile_name')}|${part('story_message').slice(0, 40)}`;
+    if (id !== '|') return F.hashText(id);
+    const rest = [...unit.children]
+      .filter((c) => !/\bfbad-/.test(c.className))
+      .map((c) => c.textContent).join('');
+    return rest.length > 20 ? F.hashText(rest.slice(0, 300)) : null;
+  }
+
+  function externalDomains(unit) {
+    const hosts = all(unit, 'a[href^="https://l.facebook.com/l.php"]').map((a) => {
+      try {
+        return new URL(new URL(a.href).searchParams.get('u')).hostname;
+      } catch {
+        return '';
+      }
+    });
+    return [...new Set(hosts.filter(Boolean))];
+  }
+
+  function extractSignals(unit) {
+    const useLabels = all(unit, 'svg use').map((u) => F.resolveLabel(u, byId)).filter((t) => t && t.length <= 30);
+    const linkLabels = texts(all(unit, 'a[role="link"]')).filter(F.isSponsoredLabel);
+    // 只看最上層的標頭，分享貼文內層的「追蹤」不算。
+    const header = unit.querySelector('[data-ad-rendering-role="profile_name"]') || unit.querySelector('h2, h3, h4');
+    const headerButtons = header ? texts(all(header.closest('h2, h3, h4') || header, '[role="button"]')) : [];
+    return {
+      labels: [...new Set([...useLabels, ...linkLabels])],
+      headerButtons,
+      headerLines: (unit.innerText || '').split('\n').map(F.normalize).filter(Boolean).slice(0, 8),
+      actionTexts: texts(all(unit, 'a[role="link"], [role="button"]')),
+      hasReelLink: Boolean(unit.querySelector('a[href*="/reel/"]')),
+      hasReelHeading: texts(all(unit, 'h2, h3, h4')).some((t) => /^Reels/.test(t)),
+      domains: externalDomains(unit),
+      author: F.normalize(roleText(unit, 'profile_name')).slice(0, 80),
+      text: (roleText(unit, 'story_message') || unit.innerText || '').slice(0, 600),
+    };
+  }
+
+  // --- 判定 ---
+  function localVerdict(signals) {
+    if (!settings.localRules) return null;
+    const category = F.classifyLocal(signals, settings.categories);
+    return category && { category, source: '本地' };
+  }
+
+  function verdictOf(st) {
+    const local = localVerdict(st.signals);
+    if (local) return local;
+    if (!settings.llm || !st.probabilities) return null;
+    const hit = F.shouldHide(st.probabilities, settings);
+    return hit && { ...hit, source: 'LLM' };
+  }
+
+  async function askLlm(unit, st) {
+    if (!settings.enabled || st.requested || !settings.llm || !F.enabledCategories(settings).length) return;
+    if (localVerdict(st.signals)) return;
+    if (settings.llmScope === 'suspicious' && !F.isSuspicious(st.signals)) return;
+    const { text, author, domains } = st.signals;
+    if (!text.trim()) return;
+
+    st.requested = true;
+    const signature = F.llmSignature(settings);
+    const response = await send({ type: 'classify', post: { key: st.id, text, author, domains } });
+    if (states.get(unit) !== st || signature !== F.llmSignature(settings)) return;
+    st.probabilities = response?.probabilities || null;
+    st.error = response?.error || (response ? null : '無法連線背景程式');
+    render(unit, st);
+  }
+
+  // --- 處置 ---
+  function setChild(unit, className, text) {
+    let node = unit.querySelector(`:scope > .${className}`);
+    if (!text) return node?.remove();
+    if (!node) {
+      node = document.createElement('div');
+      node.className = className;
+      unit.prepend(node);
+    }
+    if (node.dataset.text !== text) {
+      node.dataset.text = text;
+      node.textContent = text;
+    }
+    return node;
+  }
+
+  function setMode(unit, mode) {
+    if (!mode) unit.removeAttribute('data-fbad');
+    else if (unit.getAttribute('data-fbad') !== mode) unit.setAttribute('data-fbad', mode);
+  }
+
+  const percent = (p) => `${Math.round(p * 100)}%`;
+
+  function debugText(st, verdict) {
+    if (verdict?.source === '本地') return `本地：${F.CATEGORY_LABELS[verdict.category]}`;
+    if (st.probabilities) {
+      return `LLM：${Object.entries(st.probabilities).map(([k, p]) => `${F.CATEGORY_LABELS[k] || '一般'} ${percent(p)}`).join('・')}`;
+    }
+    if (st.error) return `LLM 錯誤：${st.error}`;
+    return st.requested ? 'LLM 判斷中' : '未命中本地規則，未送 LLM';
+  }
+
+  /** 可重複呼叫：FB 重畫貼文時會把我們的節點洗掉，需要補回去。 */
+  function render(unit, st) {
+    const verdict = settings.enabled ? verdictOf(st) : null;
+    const hide = verdict && !revealed.has(st.id);
+    setMode(unit, hide ? settings.action : null);
+
+    let bar = '';
+    if (hide && settings.action !== 'remove') {
+      const score = verdict.source === '本地' ? '本地' : percent(verdict.probability);
+      const label = `${F.CATEGORY_LABELS[verdict.category]}內容（${score}）`;
+      bar = settings.action === 'collapse' ? `已隱藏：${label}・顯示` : `偵測到${label}`;
+    }
+    const node = setChild(unit, 'fbad-bar', bar);
+    if (node) {
+      node.onclick = settings.action === 'collapse'
+        ? () => { revealed.add(st.id); render(unit, st); }
+        : null;
+    }
+    setChild(unit, 'fbad-debug', settings.enabled && settings.debug ? debugText(st, verdict) : '');
+
+    if (hide && settings.action !== 'mark' && !st.counted) {
+      st.counted = true;
+      send({ type: 'hidden', key: st.id });
+    }
+  }
+
+  function processUnit(unit) {
+    let st = states.get(unit);
+    const id = identity(unit);
+    // 內容被 FB 清空時保留原狀態，避免版面跳動。
+    if (!id) return st && render(unit, st);
+    if (!st || st.id !== id) {
+      // FB 可能重用節點給另一則貼文：先解除隱藏，才讀得到新內容。
+      setMode(unit, null);
+      setChild(unit, 'fbad-bar', '');
+      st = { id, scans: 0 };
+      states.set(unit, st);
+    }
+    // 標籤與按鈕可能晚渲染：本地規則未命中時，前幾次掃描或元素數量有變就重抽，
+    // 即使已經送了 LLM 也一樣。
+    const size = unit.getElementsByTagName('*').length;
+    if (!st.signals || (!localVerdict(st.signals) && (st.scans < MAX_SCANS || size !== st.size))) {
+      st.signals = extractSignals(unit);
+      st.scans += 1;
+      st.size = size;
+    }
+    render(unit, st);
+    askLlm(unit, st);
+  }
+
+  function renderSidebar() {
+    const side = document.querySelector('[role="complementary"]');
+    if (!side) return;
+    const active = settings.enabled && settings.localRules && settings.categories.sponsored.enabled;
+    for (const heading of side.querySelectorAll('h3')) {
+      if (!F.isSponsoredLabel(heading.textContent)) continue;
+      let box = heading;
+      while (box !== side && !box.querySelector('a[href^="https://l.facebook.com"]')) box = box.parentElement;
+      // 爬到整欄或包到別的區塊就放棄，寧可不藏。
+      if (box === side || box.querySelectorAll('h3').length > 1) continue;
+      const hide = active && !box.dataset.fbadRevealed;
+      setMode(box, hide ? settings.action : null);
+      const collapsed = settings.action === 'collapse';
+      const bar = setChild(box, 'fbad-bar', !hide || settings.action === 'remove' ? ''
+        : collapsed ? '已隱藏：右欄贊助・顯示' : '偵測到右欄贊助');
+      if (bar) {
+        bar.onclick = collapsed ? () => { box.dataset.fbadRevealed = '1'; renderSidebar(); } : null;
+      }
+    }
+  }
+
+  function scan() {
+    scanTimer = null;
+    for (const unit of document.querySelectorAll(UNIT)) {
+      const rect = unit.getBoundingClientRect();
+      if (rect.bottom > -MARGIN && rect.top < innerHeight + MARGIN) processUnit(unit);
+    }
+    renderSidebar();
+  }
+
+  const scheduleScan = () => { scanTimer ??= setTimeout(scan, 150); };
+
+  function applySettings(next) {
+    const llmChanged = F.llmSignature(settings) !== F.llmSignature(next);
+    settings = next;
+    for (const unit of document.querySelectorAll(UNIT)) {
+      const st = states.get(unit);
+      if (!st) continue;
+      if (llmChanged || st.error) {
+        st.requested = false;
+        st.probabilities = null;
+        st.error = null;
+      }
+      st.scans = 0;
+      render(unit, st);
+    }
+    scheduleScan();
+  }
+
+  async function start() {
+    const response = await send({ type: 'getSettings' });
+    if (!response || response.error) return;
+    settings = response;
+    chrome.runtime.onMessage.addListener((message) => {
+      if (message?.type === 'settings') applySettings(message.settings);
+    });
+    new MutationObserver(scheduleScan).observe(document.body, { childList: true, subtree: true });
+    addEventListener('scroll', scheduleScan, { passive: true, capture: true });
+    scan();
+  }
+
+  start();
+})();

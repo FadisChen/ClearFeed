@@ -1,0 +1,7 @@
+{
+  "name": "fbad-blocker",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  }
+}

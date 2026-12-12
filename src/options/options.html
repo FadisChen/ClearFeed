@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FBAD Blocker 設定</title>
+  <link rel="icon" href="../../icons/icon32.png">
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <main>
+    <h1>FBAD Blocker 設定</h1>
+
+    <section>
+      <h2>Gemini API key</h2>
+      <div class="row">
+        <input id="apiKey" type="password" autocomplete="off" spellcheck="false" aria-label="Gemini API key">
+        <button id="test" type="button">測試金鑰</button>
+      </div>
+      <pre id="testResult" hidden></pre>
+      <p class="note">金鑰只存在這台電腦的瀏覽器。送給 Gemini 的貼文內容（可能包含朋友的貼文）會傳到 Google；<strong>免費層的輸入可能被用來改善 Google 的產品</strong>。</p>
+      <p id="lastError" class="error" hidden></p>
+    </section>
+
+    <form id="form">
+      <section>
+        <h2>一般</h2>
+        <label><input type="checkbox" name="enabled"> 啟用</label>
+        <label>處置方式
+          <select name="action">
+            <option value="collapse">摺疊，可點開</option>
+            <option value="remove">直接移除</option>
+            <option value="mark">只標記</option>
+          </select>
+        </label>
+      </section>
+
+      <section>
+        <h2>要隱藏的類別</h2>
+        <div id="categories"></div>
+      </section>
+
+      <section>
+        <h2>偵測方式</h2>
+        <label><input type="checkbox" name="localRules"> 本地規則（免費、即時）</label>
+        <label><input type="checkbox" name="llm"> 使用 gemini-decision-1 判斷</label>
+        <label>送給 Gemini 的範圍
+          <select name="llmScope">
+            <option value="suspicious">只送可疑貼文（外部連結或廣告按鈕）</option>
+            <option value="all">本地規則沒命中的全部送</option>
+          </select>
+        </label>
+        <label>每日 request 上限 <input type="number" name="dailyLimit" min="0" step="100"></label>
+        <label><input type="checkbox" name="debug"> 在貼文上顯示判定來源與機率</label>
+      </section>
+
+      <section>
+        <h2>判斷內容微調</h2>
+        <label>額外指示
+          <textarea name="instructions" rows="3" placeholder="例如：團購、開團也視為廣告"></textarea>
+        </label>
+        <div id="descriptions"></div>
+        <button id="reset" type="button">全部回復預設值</button>
+      </section>
+    </form>
+
+    <section>
+      <h2>今日統計（太平洋時間）</h2>
+      <p id="stats"></p>
+    </section>
+  </main>
+  <script src="../shared/settings.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

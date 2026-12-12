@@ -1,0 +1,70 @@
+:root {
+  color-scheme: light dark;
+}
+
+body {
+  margin: 0;
+  padding: 24px;
+  font: 14px/1.6 system-ui, sans-serif;
+}
+
+main {
+  max-width: 640px;
+  margin: 0 auto;
+}
+
+h1 {
+  font-size: 20px;
+}
+
+h2 {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+
+section {
+  margin-bottom: 16px;
+  padding: 16px;
+  border: 1px solid rgba(127, 127, 127, 0.35);
+  border-radius: 8px;
+}
+
+label {
+  display: block;
+  margin: 6px 0;
+}
+
+.row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.row > input,
+.grow {
+  flex: 1;
+}
+
+.row > label:first-child {
+  min-width: 90px;
+}
+
+textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  font: inherit;
+}
+
+pre {
+  overflow: auto;
+  font-size: 12px;
+}
+
+.note {
+  opacity: 0.75;
+}
+
+.error {
+  color: #e53935;
+}

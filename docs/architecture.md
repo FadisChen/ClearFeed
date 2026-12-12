@@ -1,0 +1,65 @@
+# 架構
+
+## 建置基準
+- Chrome Manifest V3，純 JavaScript（classic script；純函式用 UMD 寫法讓 Node 能 `require`），沒有 build step、沒有第三方依賴。
+- 測試：`npm test`。
+
+## 分層
+| 目錄 | 職責 |
+|---|---|
+| `manifest.json` | 權限：`storage`；host：`https://www.facebook.com/*`、`https://generativelanguage.googleapis.com/*` |
+| `src/shared/` | 設定 schema 與預設值 |
+| `src/content/` | 觀察動態牆、抽取訊號、本地規則、套用處置 |
+| `src/background/` | 唯一持有 API key；批次、快取、額度、呼叫 Decisions API |
+| `src/options/` | 設定頁 |
+| `icons/` | `icon-source.png`（AI 生成的原圖）與 16／32／48／128 縮圖 |
+
+content script 與 service worker 都依序載入 `settings.js`、`rules.js`、`decisions.js`。
+
+## 主要介面
+- `resolveLabel(node, getById) → string`：沿 `<use href>` 鏈找到文字。
+- `extractSignals(unit) → { labels, headerButtons, headerLines, actionTexts, hasReelLink, hasReelHeading, domains, author, text }`：唯一碰 DOM 的部分。
+- `classifyLocal(signals, categories) → 第一個命中且啟用的類別 | null`：純函式。
+- `isSuspicious(signals) → boolean`：是否值得送 LLM。
+- 訊息 `getSettings`：content → background，回傳設定（不含 API key）。
+- 訊息 `classify`：content → background，`{ post: { key, text, author, domains } }`；回傳 `{ probabilities }` 或 `{ error }`。門檻由 content 套用，改門檻不必重新呼叫 API。
+- 訊息 `hidden`：content → background，累計隱藏數。
+- 訊息 `settings`：background → FB 分頁，設定或金鑰改變時推送。
+- 訊息 `testKey`：options → background；回傳回應的欄位名稱與型別。
+
+## 資料流
+1. `MutationObserver` 與捲動事件觸發掃描（debounce 150ms），處理畫面上下 1500px 內的 `[aria-posinset]`。不用 `IntersectionObserver`：「移除」模式下的節點不會再相交，重畫時會漏掉。
+2. FB 會清空離開畫面的單元再重畫，也可能重用節點。身分用作者＋內文前 40 字的 hash；身分改變就重設狀態，內容為空就保留原狀態。
+3. `extractSignals` → `classifyLocal`。命中就直接處置。
+4. 沒命中、LLM 開啟，且 `isSuspicious(signals)` 為真（`l.facebook.com` 外部連結，或解析出「瞭解詳情／立即購／Learn More／Shop Now」類 CTA）：送 background。範圍設為「全部」時略過此過濾。debounce 300ms 或滿 10 則合成一個 request。
+5. 每則貼文一題 `choice`（`normal` / `sponsored` / `suggested` / `reels`），`input` 以 `[POST k]` 分段。
+6. `probabilities[類別] ≥ 門檻` 且類別啟用才處置。
+
+## 本地規則
+| 類別 | 訊號 | 驗證狀態 |
+|---|---|---|
+| sponsored | 單元內 `svg use` 解析後的文字為「贊助／赞助／Sponsored」 | 實測確認 |
+| sponsored（右欄） | `[role=complementary]` 裡標題為「贊助」的 `h3`，往上爬到含外部連結的區塊 | DOM 結構實測確認 |
+| suggested | 最上層標頭（`[data-ad-rendering-role="profile_name"]` 所在的 h2–h4）有「追蹤／加入」按鈕；或前 8 行有「為你推薦」類字樣 | 按鈕位置實測確認；字樣未遇到 |
+| reels | `a[href*="/reel/"]` 或「Reels」區塊標題 | **未驗證**（探查時動態牆沒出現） |
+
+`<use>` 參照的目標在貼文單元外面，是多層轉址（實測 12 層），掃描當下就要解析。解析上限 50 層並記錄走過的 id。
+
+## 儲存
+- `chrome.storage.local`：設定與 API key。設為 `TRUSTED_CONTEXTS`，content script 讀不到，改由 background 用訊息推送設定。
+- `chrome.storage.session`：判斷結果快取（key 是內容 hash）。
+- 每日計數與統計存 `storage.local`，依太平洋時間換日（與 RPD 重置一致）。
+
+## 錯誤處理
+| 情況 | 行為 |
+|---|---|
+| 429 | 指數退避重試，badge 顯示警示 |
+| 401 / 403、金鑰無效的 400、連續 3 次 400 | badge 與設定頁顯示錯誤，暫停呼叫直到設定或金鑰變更 |
+| 其他單次 400 | 記錄錯誤但不暫停（可能只是某則內容被安全機制擋下） |
+| 網路失敗 | 貼文不隱藏 |
+| 達每日上限 | 只用本地規則 |
+
+## 測試
+- `resolveLabel`、`classifyLocal`、批次組裝、回應解析用假物件做單元測試。
+- `extractSignals` 依賴真實 DOM，只能在瀏覽器實測。
+- 不把 FB 的貼文 HTML 存進專案，避免把他人的個資留在檔案裡。

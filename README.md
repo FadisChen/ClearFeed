@@ -1,0 +1,93 @@
+# <img src="icons/icon48.png" alt="" width="32"> FBAD Blocker
+
+隱藏 Facebook 動態牆上的贊助、推薦與 Reels 內容的 Chrome 擴充功能。
+
+明確的廣告用本地規則判斷（免費、即時）；業配、推銷這類沒有掛「贊助」標籤的可疑貼文，可交給 Google 的 [`gemini-decision-1`](https://aistudio.google.com/docs/models/gemini-decision-1) 判斷，使用你自己的 API key（BYOK）。
+
+## 功能
+
+| 類別 | 本地規則 |
+|---|---|
+| 贊助 | 貼文的「贊助」標籤（含 FB 用 SVG 混淆的寫法）、右欄贊助區塊 |
+| 推薦 | 標頭帶「追蹤／加入」按鈕，或標示「為你推薦」 |
+| Reels | 貼文含 Reels 連結或 Reels 區塊標題 |
+
+- 命中的貼文預設摺疊成一行，點「顯示」可還原；也可改成直接移除或只加標記。
+- 本地規則沒命中的可疑貼文（帶外部連結或「瞭解詳情／立即購」類按鈕）會送給 Gemini，機率超過門檻才隱藏。
+- 沒有 API key 也能使用，只是沒有 Gemini 判斷。
+
+> **注意**：「推薦」預設開啟。如果你的動態牆多半是沒追蹤的專頁或沒加入的社團，可能有一半以上被摺疊，可在設定頁關掉。
+
+## 安裝
+
+需要 Chrome。不用建置，也沒有第三方依賴。
+
+1. 下載或 clone 本專案。
+2. 開啟 `chrome://extensions`，啟用右上角的「開發人員模式」。
+3. 按「載入未封裝項目」，選專案根目錄。
+4. 點工具列的 FBAD Blocker 圖示開啟設定頁。
+5. （選用）在 [Google AI Studio](https://aistudio.google.com/apikey) 取得 API key，貼到設定頁後按「測試金鑰」。
+6. 重新整理已開啟的 Facebook 分頁。
+
+更新程式後，要到 `chrome://extensions` 按重新載入，再重新整理 Facebook。
+
+## 設定
+
+設定改動會立即套用到已開啟的 Facebook 分頁。
+
+| 項目 | 預設 | 說明 |
+|---|---|---|
+| 啟用 | 開 | 總開關 |
+| 處置方式 | 摺疊 | 摺疊、移除、只標記 |
+| 贊助／推薦／Reels | 全開 | 各類別獨立開關 |
+| LLM 門檻 | 0.8 | 0.5–0.99，越低隱藏越多；只影響 Gemini 的判斷 |
+| 本地規則 | 開 | 關閉後只靠 Gemini（仍依送出範圍），右欄贊助不再處理 |
+| 使用 gemini-decision-1 | 開 | 關閉後不送出任何貼文 |
+| 送出範圍 | 只送可疑貼文 | 或本地規則沒命中的全部送 |
+| 每日 request 上限 | 8000 | 依太平洋時間換日 |
+| 額外指示、各類別定義 | 內建 | 用來微調 Gemini 的判斷，例如「團購、出清也視為廣告」 |
+| 除錯顯示 | 關 | 在貼文上顯示判定來源與機率 |
+
+## 隱私與費用
+
+- API key 存在本機的瀏覽器，content script 只透過訊息取得設定。
+- 送給 Gemini 的內容包含貼文開頭文字（最多 600 字）、作者名稱與外部連結網域，**可能包含朋友的貼文**。
+- **免費層的輸入可能被 Google 用來改善產品。** 在意的話，使用付費層或關閉 Gemini 判斷。
+- 費用與額度以 Google 公告為準：[模型頁](https://aistudio.google.com/docs/models/gemini-decision-1)、[rate limits](https://aistudio.google.com/docs/rate-limits)。
+
+## 限制
+
+- 僅支援桌面版 `www.facebook.com`，主要在繁體中文介面測試。
+- Facebook 改版可能讓本地規則失效。
+- Reels 與「為你推薦」的規則尚未在實際動態牆上驗證。
+- 朋友分享的 Reel 也會被當成 Reels 摺疊。
+- 「你可能認識的朋友」這類區塊不會隱藏。
+- Gemini 只看得到文字，不看圖片。
+
+## 疑難排解
+
+| 狀況 | 處理方式 |
+|---|---|
+| 圖示上出現「!」 | 開設定頁看「最近的錯誤」；金鑰錯誤要改正後才會恢復呼叫 |
+| 一般貼文被隱藏 | 開「除錯顯示」看判定來源：本地就關掉該類別，LLM 就調高門檻 |
+| 廣告沒被隱藏 | 重新整理頁面；仍然如此時開「除錯顯示」看是否有送出判斷 |
+
+## 開發
+
+```bash
+npm test   # Node.js 內建測試，不用安裝套件
+```
+
+```
+manifest.json
+src/shared/       設定 schema 與預設值
+src/content/      觀察動態牆、本地規則、隱藏貼文
+src/background/   呼叫 Decisions API、批次、快取、額度
+src/options/      設定頁
+tests/            單元測試
+docs/             設計文件
+```
+
+- [架構](docs/architecture.md)
+- [功能與完成條件](docs/features.md)
+- [決定與實測紀錄](docs/decisions.md)
