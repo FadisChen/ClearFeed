@@ -7,10 +7,11 @@
 ## 分層
 | 目錄 | 職責 |
 |---|---|
-| `manifest.json` | 權限：`storage`；host：`https://www.facebook.com/*`、`https://generativelanguage.googleapis.com/*` |
+| `manifest.json` | 權限：`storage`；host：`https://www.facebook.com/*`、`https://www.youtube.com/*`、`https://generativelanguage.googleapis.com/*` |
 | `src/shared/` | 設定 schema 與預設值 |
 | `src/content/` | 觀察動態牆、抽取訊號、本地規則、套用處置 |
 | `src/background/` | 唯一持有 API key；批次、快取、額度、呼叫 Decisions API |
+| `src/youtube/` | 把設定寫到 `<html data-fbad-yt>`，由 CSS 隱藏贊助卡片；不需要掃描 DOM |
 | `src/options/` | 設定頁 |
 | `icons/` | `icon-source.png`（AI 生成的原圖）與 16／32／48／128 縮圖 |
 
@@ -24,7 +25,7 @@ content script 與 service worker 都依序載入 `settings.js`、`rules.js`、`
 - 訊息 `getSettings`：content → background，回傳設定（不含 API key）。
 - 訊息 `classify`：content → background，`{ post: { key, text, author, domains } }`；回傳 `{ probabilities }` 或 `{ error }`。門檻由 content 套用，改門檻不必重新呼叫 API。
 - 訊息 `hidden`：content → background，累計隱藏數。
-- 訊息 `settings`：background → FB 分頁，設定或金鑰改變時推送。
+- 訊息 `settings`：background → FB 與 YouTube 分頁，設定或金鑰改變時推送。
 - 訊息 `testKey`：options → background；回傳回應的欄位名稱與型別。
 
 ## 資料流

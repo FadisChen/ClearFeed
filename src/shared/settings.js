@@ -28,6 +28,7 @@
     },
     dailyLimit: 8000,
     debug: false,
+    youtube: true,
   };
 
   const clamp = (n, min, max, fallback) =>
@@ -61,6 +62,7 @@
       descriptions,
       dailyLimit: Math.floor(clamp(s.dailyLimit, 0, 1000000, DEFAULTS.dailyLimit)),
       debug: bool(s.debug, DEFAULTS.debug),
+      youtube: bool(s.youtube, DEFAULTS.youtube),
     };
   }
 
@@ -70,12 +72,18 @@
   const llmSignature = (settings) =>
     JSON.stringify([enabledCategories(settings), settings.instructions, settings.descriptions]);
 
+  /** YouTube 贊助卡片的處置。卡片在格狀版面裡，摺疊列會留下怪異空格，所以摺疊視同移除。 */
+  const youtubeMode = (settings) => {
+    if (!settings.enabled || !settings.youtube) return '';
+    return settings.action === 'mark' ? 'mark' : 'remove';
+  };
+
   /** Gemini 的每日額度在太平洋時間午夜重置。 */
   const pacificDay = (date = new Date()) =>
     new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(date);
 
   return {
     CATEGORIES, CATEGORY_LABELS, DEFAULTS,
-    mergeSettings, enabledCategories, llmSignature, pacificDay,
+    mergeSettings, enabledCategories, llmSignature, pacificDay, youtubeMode,
   };
 });

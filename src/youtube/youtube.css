@@ -1,0 +1,15 @@
+/* 只處理頁面上的贊助卡片，不碰播放器內的影片廣告。 */
+html[data-fbad-yt='remove'] :is(
+  ytd-rich-item-renderer:has(ytd-ad-slot-renderer),
+  ytd-ad-slot-renderer,
+  #masthead-ad,
+  #player-ads,
+  ytd-engagement-panel-section-list-renderer[target-id='engagement-panel-ads']
+) {
+  display: none !important;
+}
+
+html[data-fbad-yt='mark'] :is(ytd-ad-slot-renderer, #masthead-ad, #player-ads) {
+  outline: 2px dashed #f9a825;
+  outline-offset: -2px;
+}

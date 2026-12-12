@@ -187,7 +187,7 @@ chrome.storage.onChanged.addListener(async (changes, area) => {
   if (area !== 'local' || !(changes.settings || changes.apiKey)) return;
   await clearError();
   const settings = await getSettings();
-  const tabs = await chrome.tabs.query({ url: 'https://www.facebook.com/*' });
+  const tabs = await chrome.tabs.query({ url: ['https://www.facebook.com/*', 'https://www.youtube.com/*'] });
   for (const tab of tabs) {
     chrome.tabs.sendMessage(tab.id, { type: 'settings', settings }).catch(() => {});
   }

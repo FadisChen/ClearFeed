@@ -1,6 +1,6 @@
 # FBAD Blocker
 
-用 `gemini-decision-1` 與本地規則隱藏 Facebook 贊助／推薦／Reels 的 Chrome 擴充功能（MV3，純 JS，無 build step）。
+用 `gemini-decision-1` 與本地規則隱藏 Facebook 贊助／推薦／Reels 與 YouTube 贊助卡片的 Chrome 擴充功能（MV3，純 JS，無 build step）。
 
 ## 文件
 - 改模組結構、介面、資料流、本地規則前，讀 `docs/architecture.md`。

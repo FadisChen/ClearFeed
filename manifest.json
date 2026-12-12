@@ -2,11 +2,12 @@
   "manifest_version": 3,
   "name": "FBAD Blocker",
   "version": "0.1.0",
-  "description": "隱藏 Facebook 的贊助、推薦與 Reels 內容（本地規則＋gemini-decision-1，需自備 API key）。",
+  "description": "隱藏 Facebook 的贊助、推薦與 Reels 內容，以及 YouTube 的贊助卡片。",
   "icons": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
   "permissions": ["storage"],
   "host_permissions": [
     "https://www.facebook.com/*",
+    "https://www.youtube.com/*",
     "https://generativelanguage.googleapis.com/*"
   ],
   "background": { "service_worker": "src/background/sw.js" },
@@ -21,6 +22,12 @@
       ],
       "css": ["src/content/content.css"],
       "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://www.youtube.com/*"],
+      "js": ["src/shared/settings.js", "src/youtube/youtube.js"],
+      "css": ["src/youtube/youtube.css"],
+      "run_at": "document_start"
     }
   ],
   "options_ui": { "page": "src/options/options.html", "open_in_tab": true },

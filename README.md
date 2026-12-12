@@ -1,6 +1,6 @@
 # <img src="icons/icon48.png" alt="" width="32"> FBAD Blocker
 
-隱藏 Facebook 動態牆上的贊助、推薦與 Reels 內容的 Chrome 擴充功能。
+隱藏 Facebook 動態牆上的贊助、推薦與 Reels 內容，以及 YouTube 贊助卡片的 Chrome 擴充功能。
 
 明確的廣告用本地規則判斷（免費、即時）；業配、推銷這類沒有掛「贊助」標籤的可疑貼文，可交給 Google 的 [`gemini-decision-1`](https://aistudio.google.com/docs/models/gemini-decision-1) 判斷，使用你自己的 API key（BYOK）。
 
@@ -18,6 +18,12 @@
 
 > **注意**：「推薦」預設開啟。如果你的動態牆多半是沒追蹤的專頁或沒加入的社團，可能有一半以上被摺疊，可在設定頁關掉。
 
+## YouTube
+
+首頁、搜尋結果與影片頁右欄的贊助卡片會直接隱藏（「只標記」模式改為加外框）。只用本地規則，不需要 API key，也不送出任何資料。
+
+**不處理**播放器內的影片廣告和影片中的口播業配。
+
 ## 安裝
 
 需要 Chrome。不用建置，也沒有第三方依賴。
@@ -27,7 +33,7 @@
 3. 按「載入未封裝項目」，選專案根目錄。
 4. 點工具列的 FBAD Blocker 圖示開啟設定頁。
 5. （選用）在 [Google AI Studio](https://aistudio.google.com/apikey) 取得 API key，貼到設定頁後按「測試金鑰」。
-6. 重新整理已開啟的 Facebook 分頁。
+6. 重新整理已開啟的 Facebook 與 YouTube 分頁。
 
 更新程式後，要到 `chrome://extensions` 按重新載入，再重新整理 Facebook。
 
@@ -38,6 +44,7 @@
 | 項目 | 預設 | 說明 |
 |---|---|---|
 | 啟用 | 開 | 總開關 |
+| YouTube 贊助卡片 | 開 | 隱藏 YouTube 頁面上的贊助卡片 |
 | 處置方式 | 摺疊 | 摺疊、移除、只標記 |
 | 贊助／推薦／Reels | 全開 | 各類別獨立開關 |
 | LLM 門檻 | 0.8 | 0.5–0.99，越低隱藏越多；只影響 Gemini 的判斷 |
@@ -57,7 +64,7 @@
 
 ## 限制
 
-- 僅支援桌面版 `www.facebook.com`，主要在繁體中文介面測試。
+- 僅支援桌面版 `www.facebook.com` 與 `www.youtube.com`，主要在繁體中文介面測試。
 - Facebook 改版可能讓本地規則失效。
 - Reels 與「為你推薦」的規則尚未在實際動態牆上驗證。
 - 朋友分享的 Reel 也會被當成 Reels 摺疊。
@@ -83,6 +90,7 @@ manifest.json
 src/shared/       設定 schema 與預設值
 src/content/      觀察動態牆、本地規則、隱藏貼文
 src/background/   呼叫 Decisions API、批次、快取、額度
+src/youtube/      隱藏 YouTube 贊助卡片
 src/options/      設定頁
 tests/            單元測試
 docs/             設計文件

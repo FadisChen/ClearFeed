@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { mergeSettings, pacificDay, llmSignature, DEFAULTS } = require('../src/shared/settings.js');
+const { mergeSettings, pacificDay, llmSignature, youtubeMode, DEFAULTS } = require('../src/shared/settings.js');
 
 test('空值得到預設值', () => {
   assert.deepEqual(mergeSettings(undefined), DEFAULTS);
@@ -22,4 +22,11 @@ test('門檻改變不影響 llmSignature，指示改變才影響', () => {
 test('pacificDay 以太平洋時間換日', () => {
   assert.equal(pacificDay(new Date('2026-01-02T07:59:00Z')), '2026-01-01');
   assert.equal(pacificDay(new Date('2026-01-02T08:00:00Z')), '2026-01-02');
+});
+
+test('youtubeMode：摺疊視同移除，可單獨關閉', () => {
+  assert.equal(youtubeMode(mergeSettings()), 'remove');
+  assert.equal(youtubeMode(mergeSettings({ action: 'mark' })), 'mark');
+  assert.equal(youtubeMode(mergeSettings({ youtube: false })), '');
+  assert.equal(youtubeMode(mergeSettings({ enabled: false })), '');
 });
