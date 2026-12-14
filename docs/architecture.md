@@ -34,8 +34,8 @@ content script 與 service worker 都依序載入 `settings.js`、`rules.js`、`
 ## 資料流
 1. `MutationObserver` 與捲動事件觸發掃描（debounce 150ms），處理畫面上下 1500px 內的 `[aria-posinset]`。不用 `IntersectionObserver`：「移除」模式下的節點不會再相交，重畫時會漏掉。
 2. FB 會清空離開畫面的單元再重畫，也可能重用節點。身分用作者＋內文前 40 字的 hash；身分改變就重設狀態，內容為空就保留原狀態。
-3. `extractSignals` → `classifyLocal`。命中就直接處置。
-4. 沒命中、LLM 開啟，且 `isSuspicious(signals)` 為真（`l.facebook.com` 外部連結，或解析出「瞭解詳情／立即購／Learn More／Shop Now」類 CTA）：送 background。範圍設為「全部」時略過此過濾。debounce 300ms 或滿 10 則合成一個 request。
+3. `extractSignals` → `classifyLocal`。命中就直接處置；例外是有填興趣時的推薦貼文，改走下面「推薦依興趣判斷」。
+4. 沒命中、LLM 開啟，且 `isSuspicious(signals)` 為真（`l.facebook.com` 外部連結，或解析出「瞭解詳情／立即購／Learn More／Shop Now」類 CTA）：送 background。範圍設為「全部」時略過此過濾。debounce 300ms 或滿 10 則合成一個 request。推薦依興趣判斷的貼文不經此過濾，一律送出。
 5. 每則貼文一題 `choice`（`normal` / `sponsored` / `suggested` / `reels`），`input` 以 `[POST k]` 分段。
 6. `probabilities[類別] ≥ 門檻` 且類別啟用才處置。
 
@@ -51,12 +51,21 @@ content script 與 service worker 都依序載入 `settings.js`、`rules.js`、`
 9. 原始機率快取在 `storage.local`（key：`videoId`＋提示簽章，最多 500 部）；content 用目前門檻跑 `mergeSegments`。
 10. 標記是 `.ytp-progress-bar` 上我們自己的元素；跳過是設定 `video.currentTime`。
 
+## 推薦依興趣判斷
+- 設定新增 `interests`、`dislikes`（字串），兩者都納入 `llmSignature`。兩者皆空時走原本流程。
+- `classifyLocal` 不變。content.js 把本地 `suggested` 改當成「要問興趣問題」：跳過 `isSuspicious`，送出 `post.kind = 'recommended'`。
+- `buildRequest` 依 `kind` 出題，同一批可混合。推薦貼文的選項是 `relevant`／`suggested`（不想看、無關、內容農場）／`sponsored`（類別啟用時），指示裡帶入興趣文字。`shouldHide` 不用改。
+- 按鈕可能晚渲染：貼文狀態記錄送出時的 `kind`，改變時重送；`classify` 的快取 key 加上 `kind`。
+- 判定順序：本地贊助／Reels → 等待回覆（摺疊「判斷中」）→ LLM 結果；`error` 時退回本地 `suggested`（摺疊）。
+- 摺疊判定是 `decisions.js` 的純函式 `judge(local, state, settings)`。
+- 摺疊中的單元讀不到內文與標頭文字，重抽訊號時只有改判成其他類別才替換。
+
 ## 本地規則
 | 類別 | 訊號 | 驗證狀態 |
 |---|---|---|
 | sponsored | 單元內 `svg use` 解析後的文字為「贊助／赞助／Sponsored」 | 實測確認 |
 | sponsored（右欄） | `[role=complementary]` 裡標題為「贊助」的 `h3`，往上爬到含外部連結的區塊 | DOM 結構實測確認 |
-| suggested | 最上層標頭（`[data-ad-rendering-role="profile_name"]` 所在的 h2–h4）有「追蹤／加入」按鈕；或前 8 行有「為你推薦」類字樣 | 按鈕位置實測確認；字樣未遇到 |
+| suggested | 最上層標頭（`[data-ad-rendering-role="profile_name"]` 所在的 h2–h4）有「追蹤／加入」按鈕；或前 8 行有「為你推薦」類字樣 | 按鈕位置實測確認；字樣未遇到；有填興趣時只用來辨認，由 LLM 決定是否隱藏 |
 | reels | `a[href*="/reel/"]` 或「Reels」區塊標題 | **未驗證**（探查時動態牆沒出現） |
 
 `<use>` 參照的目標在貼文單元外面，是多層轉址（實測 12 層），掃描當下就要解析。解析上限 50 層並記錄走過的 id。

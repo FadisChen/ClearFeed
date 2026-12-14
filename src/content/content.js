@@ -64,31 +64,34 @@
   }
 
   // --- 判定 ---
-  function localVerdict(signals) {
-    if (!settings.localRules) return null;
-    const category = F.classifyLocal(signals, settings.categories);
-    return category && { category, source: '本地' };
-  }
+  const localCategory = (signals) =>
+    (settings.localRules ? F.classifyLocal(signals, settings.categories) : null);
+  /** 推薦貼文要依興趣交給 LLM 決定，本地命中還不算定案。 */
+  const wantsInterest = (signals) => F.isInterestPost(localCategory(signals), settings);
+  const isFinal = (signals) => Boolean(localCategory(signals)) && !wantsInterest(signals);
 
   function verdictOf(st) {
-    const local = localVerdict(st.signals);
-    if (local) return local;
-    if (!settings.llm || !st.probabilities) return null;
-    const hit = F.shouldHide(st.probabilities, settings);
-    return hit && { ...hit, source: 'LLM' };
+    const noText = !st.signals.text.trim();
+    return F.judge(localCategory(st.signals), { probabilities: st.probabilities, error: st.error, noText }, settings);
   }
 
   async function askLlm(unit, st) {
-    if (!settings.enabled || st.requested || !settings.llm || !F.enabledCategories(settings).length) return;
-    if (localVerdict(st.signals)) return;
-    if (settings.llmScope === 'suspicious' && !F.isSuspicious(st.signals)) return;
+    if (!settings.enabled || !settings.llm || !F.enabledCategories(settings).length) return;
+    if (isFinal(st.signals)) return;
+    // 追蹤按鈕可能晚出現：問題種類變了就重問。
+    const kind = wantsInterest(st.signals) ? 'recommended' : 'normal';
+    if (st.requested === kind) return;
+    if (kind === 'normal' && settings.llmScope === 'suspicious' && !F.isSuspicious(st.signals)) return;
     const { text, author, domains } = st.signals;
     if (!text.trim()) return;
 
-    st.requested = true;
+    st.requested = kind;
+    st.probabilities = null;
+    st.error = null;
+    render(unit, st);
     const signature = F.llmSignature(settings);
-    const response = await send({ type: 'classify', post: { key: st.id, text, author, domains } });
-    if (states.get(unit) !== st || signature !== F.llmSignature(settings)) return;
+    const response = await send({ type: 'classify', post: { key: st.id, text, author, domains, kind } });
+    if (states.get(unit) !== st || st.requested !== kind || signature !== F.llmSignature(settings)) return;
     st.probabilities = response?.probabilities || null;
     st.error = response?.error || (response ? null : '無法連線背景程式');
     render(unit, st);
@@ -118,9 +121,10 @@
   const percent = (p) => `${Math.round(p * 100)}%`;
 
   function debugText(st, verdict) {
-    if (verdict?.source === '本地') return `本地：${F.CATEGORY_LABELS[verdict.category]}`;
+    if (verdict?.source === '本地' && !st.error) return `本地：${F.CATEGORY_LABELS[verdict.category]}`;
     if (st.probabilities) {
-      return `LLM：${Object.entries(st.probabilities).map(([k, p]) => `${F.CATEGORY_LABELS[k] || '一般'} ${percent(p)}`).join('・')}`;
+      const name = (k) => F.CATEGORY_LABELS[k] || (k === 'relevant' ? '相關' : '一般');
+      return `LLM：${Object.entries(st.probabilities).map(([k, p]) => `${name(k)} ${percent(p)}`).join('・')}`;
     }
     if (st.error) return `LLM 錯誤：${st.error}`;
     return st.requested ? 'LLM 判斷中' : '未命中本地規則，未送 LLM';
@@ -133,7 +137,9 @@
     setMode(unit, hide ? settings.action : null);
 
     let bar = '';
-    if (hide && settings.action !== 'remove') {
+    if (hide && settings.action !== 'remove' && verdict.pending) {
+      bar = settings.action === 'collapse' ? '推薦判斷中・顯示' : '推薦判斷中';
+    } else if (hide && settings.action !== 'remove') {
       const score = verdict.source === '本地' ? '本地' : percent(verdict.probability);
       const label = `${F.CATEGORY_LABELS[verdict.category]}內容（${score}）`;
       bar = settings.action === 'collapse' ? `已隱藏：${label}・顯示` : `偵測到${label}`;
@@ -146,7 +152,7 @@
     }
     setChild(unit, 'fbad-debug', settings.enabled && settings.debug ? debugText(st, verdict) : '');
 
-    if (hide && settings.action !== 'mark' && !st.counted) {
+    if (hide && !verdict.pending && settings.action !== 'mark' && !st.counted) {
       st.counted = true;
       send({ type: 'hidden', key: st.id });
     }
@@ -164,11 +170,14 @@
       st = { id, scans: 0 };
       states.set(unit, st);
     }
-    // 標籤與按鈕可能晚渲染：本地規則未命中時，前幾次掃描或元素數量有變就重抽，
+    // 標籤與按鈕可能晚渲染：本地規則未定案時，前幾次掃描或元素數量有變就重抽，
     // 即使已經送了 LLM 也一樣。
     const size = unit.getElementsByTagName('*').length;
-    if (!st.signals || (!localVerdict(st.signals) && (st.scans < MAX_SCANS || size !== st.size))) {
-      st.signals = extractSignals(unit);
+    if (!st.signals || (!isFinal(st.signals) && (st.scans < MAX_SCANS || size !== st.size))) {
+      const next = extractSignals(unit);
+      // 摺疊中的單元讀不到內文與標頭文字，已認出的推薦貼文只有改判成其他類別時才換掉。
+      const category = localCategory(next);
+      if (!st.signals || !wantsInterest(st.signals) || (category && category !== 'suggested')) st.signals = next;
       st.scans += 1;
       st.size = size;
     }

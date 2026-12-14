@@ -18,7 +18,7 @@
         <button id="test" type="button">測試金鑰</button>
       </div>
       <pre id="testResult" hidden></pre>
-      <p class="note">金鑰只存在這台電腦的瀏覽器。送給 Gemini 的貼文內容（可能包含朋友的貼文）與 YouTube 影片字幕會傳到 Google；<strong>免費層的輸入可能被用來改善 Google 的產品</strong>。</p>
+      <p class="note">金鑰只存在這台電腦的瀏覽器。送給 Gemini 的貼文內容（可能包含朋友的貼文）、YouTube 影片字幕與你填的興趣會傳到 Google；<strong>免費層的輸入可能被用來改善 Google 的產品</strong>。</p>
       <p id="lastError" class="error" hidden></p>
     </section>
 
@@ -52,6 +52,13 @@
       <section>
         <h2>要隱藏的類別（Facebook）</h2>
         <div id="categories"></div>
+        <p class="note">下面任一欄有填時，推薦貼文改由 Gemini 依興趣決定：相關的保留，其他摺疊。兩欄都留空就直接摺疊。依興趣判斷時不使用下方「推薦」的定義。</p>
+        <label>有興趣的內容
+          <textarea name="interests" rows="2" placeholder="例如：攝影、程式設計、台南美食"></textarea>
+        </label>
+        <label>不想看的內容
+          <textarea name="dislikes" rows="2" placeholder="例如：政治、感情八卦"></textarea>
+        </label>
       </section>
 
       <section>

@@ -33,7 +33,7 @@ function showThresholds() {
 
 function fill(settings) {
   for (const name of ['enabled', 'youtube', 'youtubeShorts', 'youtubeShelves', 'localRules', 'llm', 'debug']) field(name).checked = settings[name];
-  for (const name of ['action', 'llmScope', 'dailyLimit', 'instructions', 'youtubeSponsor']) field(name).value = settings[name];
+  for (const name of ['action', 'llmScope', 'dailyLimit', 'instructions', 'interests', 'dislikes', 'youtubeSponsor']) field(name).value = settings[name];
   for (const c of F.CATEGORIES) {
     field(`${c}.enabled`).checked = settings.categories[c].enabled;
     field(`${c}.threshold`).value = settings.categories[c].threshold;
@@ -56,6 +56,8 @@ function collect() {
     llmScope: field('llmScope').value,
     dailyLimit: field('dailyLimit').valueAsNumber,
     instructions: field('instructions').value,
+    interests: field('interests').value,
+    dislikes: field('dislikes').value,
     categories: Object.fromEntries(F.CATEGORIES.map((c) => [c, {
       enabled: field(`${c}.enabled`).checked,
       threshold: Number(field(`${c}.threshold`).value),

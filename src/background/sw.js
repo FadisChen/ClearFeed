@@ -139,7 +139,7 @@ function flush() {
 
 async function classify(post) {
   const signature = F.llmSignature(await getSettings());
-  const cacheKey = `c:${F.hashText(`${signature}|${post.key}`)}`;
+  const cacheKey = `c:${F.hashText(`${signature}|${post.kind}|${post.key}`)}`;
   const cached = (await chrome.storage.session.get(cacheKey))[cacheKey];
   if (cached) return { probabilities: cached };
   if (inFlight.has(cacheKey)) return inFlight.get(cacheKey);

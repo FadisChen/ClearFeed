@@ -21,6 +21,8 @@
     llm: true,
     llmScope: 'suspicious',
     instructions: '',
+    interests: '',
+    dislikes: '',
     descriptions: {
       normal: '朋友、家人、社團成員或已追蹤專頁的一般分享',
       sponsored: '付費廣告、業配或以銷售、導購、招生、下載為目的的推銷內容',
@@ -63,6 +65,8 @@
       llm: bool(s.llm, DEFAULTS.llm),
       llmScope: SCOPES.includes(s.llmScope) ? s.llmScope : DEFAULTS.llmScope,
       instructions: str(s.instructions, DEFAULTS.instructions),
+      interests: str(s.interests, DEFAULTS.interests),
+      dislikes: str(s.dislikes, DEFAULTS.dislikes),
       descriptions,
       dailyLimit: Math.floor(clamp(s.dailyLimit, 0, 1000000, DEFAULTS.dailyLimit)),
       debug: bool(s.debug, DEFAULTS.debug),
@@ -77,7 +81,9 @@
 
   /** 影響 LLM 回答的設定；改了就要重新判斷。 */
   const llmSignature = (settings) =>
-    JSON.stringify([enabledCategories(settings), settings.instructions, settings.descriptions]);
+    JSON.stringify([
+    enabledCategories(settings), settings.instructions, settings.descriptions, settings.interests, settings.dislikes,
+  ]);
 
   /**
    * YouTube 各項隱藏開關。贊助卡片在格狀版面裡，摺疊列會留下怪異空格，所以摺疊視同移除；
