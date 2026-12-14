@@ -95,6 +95,9 @@
     shelves: settings.enabled && settings.youtubeShelves,
   });
 
+  /** 通用隱藏廣告的處置；和 YouTube 一樣，摺疊視同移除。 */
+  const adMode = (settings) => (settings.enabled ? (settings.action === 'mark' ? 'mark' : 'hide') : '');
+
   /** 口播業配要靠 LLM，所以 LLM 關閉時也停用。 */
   const youtubeSponsorMode = (settings) => (settings.enabled && settings.llm ? settings.youtubeSponsor : 'off');
 
@@ -104,6 +107,6 @@
 
   return {
     CATEGORIES, CATEGORY_LABELS, DEFAULTS,
-    mergeSettings, enabledCategories, llmSignature, pacificDay, youtubeFlags, youtubeSponsorMode,
+    mergeSettings, enabledCategories, llmSignature, pacificDay, youtubeFlags, youtubeSponsorMode, adMode,
   };
 });

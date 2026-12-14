@@ -1,0 +1,36 @@
+/*
+ * 只用廣告聯播網的特徵。不用 .ad、.ads、.adsbox、.ad-banner 這類通用 class：
+ * 那正是偵測擋廣告用的誘餌。
+ */
+html[data-fbad-ads='hide'] :is(
+  ins.adsbygoogle[data-ad-client],
+  div[id^='div-gpt-ad'],
+  [data-google-query-id],
+  iframe[id^='google_ads_iframe'],
+  iframe[id^='aswift_'],
+  iframe[src*='googlesyndication.com'],
+  iframe[src*='doubleclick.net'],
+  iframe[src*='amazon-adsystem.com'],
+  iframe[src*='adnxs.com'],
+  [id^='taboola-'],
+  .OUTBRAIN
+) {
+  display: none !important;
+}
+
+html[data-fbad-ads='mark'] :is(
+  ins.adsbygoogle[data-ad-client],
+  div[id^='div-gpt-ad'],
+  [data-google-query-id],
+  iframe[id^='google_ads_iframe'],
+  iframe[id^='aswift_'],
+  iframe[src*='googlesyndication.com'],
+  iframe[src*='doubleclick.net'],
+  iframe[src*='amazon-adsystem.com'],
+  iframe[src*='adnxs.com'],
+  [id^='taboola-'],
+  .OUTBRAIN
+) {
+  outline: 2px dashed #f9a825;
+  outline-offset: -2px;
+}

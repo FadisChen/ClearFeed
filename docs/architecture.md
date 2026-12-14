@@ -14,6 +14,9 @@
 | `src/youtube/` | 把各開關寫到 `<html>` 的 `data-fbad-yt`、`data-fbad-yt-shorts`、`data-fbad-yt-shelves`，由 CSS 隱藏；不需要掃描 DOM |
 | `src/youtube/sponsor.js`、`segments.js`、`captions.main.js` | 口播業配：取得字幕、切窗與合併（純函式）、在播放器上標記；`captions.main.js` 跑在 `world: "MAIN"` 呼叫播放器 API |
 | `src/options/` | 設定頁 |
+| `src/popup/` | 工具列視窗：啟用或停用目前網站的通用隱藏 |
+| `src/generic/` | 通用隱藏：`ads.js` 寫狀態與偵測擋廣告提示、`ads.css` 隱藏版位、`site.js` 純函式 |
+| `src/background/ads.js` | 網站清單、動態註冊 content script |
 | `icons/` | `icon-source.png`（AI 生成的原圖）與 16／32／48／128 縮圖 |
 
 content script 與 service worker 都依序載入 `settings.js`、`rules.js`、`decisions.js`。
@@ -59,6 +62,13 @@ content script 與 service worker 都依序載入 `settings.js`、`rules.js`、`
 - 判定順序：本地贊助／Reels → 等待回覆（摺疊「判斷中」）→ LLM 結果；`error` 時退回本地 `suggested`（摺疊）。
 - 摺疊判定是 `decisions.js` 的純函式 `judge(local, state, settings)`。
 - 摺疊中的單元讀不到內文與標頭文字，重抽訊號時只有改判成其他類別才替換。
+
+## 通用隱藏廣告
+- 權限：`optional_host_permissions: https://*/*`、`scripting`、`activeTab`（popup 讀目前網址）。
+- popup 在點擊事件裡呼叫 `permissions.request`，同時送 `setAdSite`；授權視窗可能關掉 popup，所以由 `permissions.onAdded` → `reconcile()` 完成註冊。
+- `storage.local.adSites` 是意圖清單；有權限且在清單裡才 `registerContentScripts`（跨瀏覽器重啟保留）。
+- 訊息：`getAdSite`／`setAdSite`（只接受 popup）、`getAdMode`／`adWall`（依 `sender.url` 認網站）、`adMode`（background → 分頁）。
+- 偵測到擋廣告提示：移除 `data-fbad-ads`，清單記 `blocked`。
 
 ## 本地規則
 | 類別 | 訊號 | 驗證狀態 |

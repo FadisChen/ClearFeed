@@ -1,4 +1,4 @@
-importScripts('../shared/settings.js', '../content/rules.js', 'decisions.js');
+importScripts('../shared/settings.js', '../content/rules.js', 'decisions.js', '../generic/site.js', 'ads.js');
 
 const F = globalThis.FBAD;
 const BATCH_SIZE = 10;
@@ -240,6 +240,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     classify: () => classify(message.post),
     segments: () => segments(message.videoId, message.windows),
     segmentsReady: () => segmentsReady(message.videoId),
+    getAdMode: () => getAdMode(sender),
+    adWall: () => blockAdSite(sender),
+    getAdSite: async () => ({ site: (await readAdSites())[message.origin] || null }),
+    setAdSite: () => (sender.url?.startsWith(chrome.runtime.getURL('src/popup/'))
+      ? setAdSite(message.origin, message.on, message.tabId)
+      : Promise.resolve({ error: '不允許的來源' })),
     hidden: async () => {
       if (!hiddenKeys.has(message.key)) {
         hiddenKeys.add(message.key);
@@ -265,6 +271,5 @@ chrome.storage.onChanged.addListener(async (changes, area) => {
   for (const tab of tabs) {
     chrome.tabs.sendMessage(tab.id, { type: 'settings', settings }).catch(() => {});
   }
+  await pushAdMode();
 });
-
-chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage());

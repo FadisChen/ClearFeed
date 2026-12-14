@@ -30,6 +30,10 @@
 
 **不處理** YouTube 插入的影片廣告。
 
+## 其他網站（逐站啟用）
+
+在想清理的網站點工具列圖示，勾「在這個網站隱藏廣告」並同意權限詢問。只用 CSS 隱藏常見廣告聯播網的版位，不攔截網路請求；偵測到網站的擋廣告提示會自動暫停。需要完整的廣告攔截請搭配 uBlock Origin Lite。
+
 ## 安裝
 
 需要 Chrome。不用建置，也沒有第三方依賴。
@@ -37,7 +41,7 @@
 1. 下載或 clone 本專案。
 2. 開啟 `chrome://extensions`，啟用右上角的「開發人員模式」。
 3. 按「載入未封裝項目」，選專案根目錄。
-4. 點工具列的 FBAD Blocker 圖示開啟設定頁。
+4. 點工具列的 FBAD Blocker 圖示，按「設定」。
 5. （選用）在 [Google AI Studio](https://aistudio.google.com/apikey) 取得 API key，貼到設定頁後按「測試金鑰」。
 6. 重新整理已開啟的 Facebook 與 YouTube 分頁。
 
@@ -102,6 +106,8 @@ src/content/      觀察動態牆、本地規則、隱藏貼文
 src/background/   呼叫 Decisions API、批次、快取、額度
 src/youtube/      YouTube 版面清理與口播業配標記
 src/options/      設定頁
+src/popup/        逐站啟用的工具列視窗
+src/generic/      通用隱藏廣告
 tests/            單元測試
 docs/             設計文件
 ```
