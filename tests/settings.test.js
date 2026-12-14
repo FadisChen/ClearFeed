@@ -43,3 +43,12 @@ test('youtubeFlags：總開關關閉時全部停用', () => {
   const settings = mergeSettings({ enabled: false, youtubeShorts: true, youtubeShelves: true });
   assert.deepEqual(youtubeFlags(settings), { yt: '', shorts: false, shelves: false });
 });
+
+test('youtubeSponsorMode：預設只標記；總開關或 LLM 關閉時停用', () => {
+  const { youtubeSponsorMode } = require('../src/shared/settings.js');
+  assert.equal(youtubeSponsorMode(mergeSettings()), 'mark');
+  assert.equal(youtubeSponsorMode(mergeSettings({ youtubeSponsor: 'skip' })), 'skip');
+  assert.equal(youtubeSponsorMode(mergeSettings({ youtubeSponsor: 'nope' })), 'mark');
+  assert.equal(youtubeSponsorMode(mergeSettings({ enabled: false })), 'off');
+  assert.equal(youtubeSponsorMode(mergeSettings({ llm: false })), 'off');
+});

@@ -29,3 +29,28 @@ html[data-fbad-yt-shelves] ytd-browse[page-subtype='home']
   ytd-rich-section-renderer:not(:has(ytd-rich-shelf-renderer[is-shorts], ytd-feed-nudge-renderer)) {
   display: none !important;
 }
+
+/* 口播業配：進度條上的標記與跳過提示。 */
+.fbad-yt-mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: #f9a825;
+  opacity: 0.8;
+  pointer-events: none;
+  z-index: 40;
+}
+
+.fbad-yt-toast {
+  position: absolute;
+  right: 16px;
+  bottom: 72px;
+  z-index: 70;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 18px;
+  background: rgba(0, 0, 0, 0.8);
+  color: #fff;
+  font-size: 14px;
+  cursor: pointer;
+}

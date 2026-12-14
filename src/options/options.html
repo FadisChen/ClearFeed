@@ -18,7 +18,7 @@
         <button id="test" type="button">測試金鑰</button>
       </div>
       <pre id="testResult" hidden></pre>
-      <p class="note">金鑰只存在這台電腦的瀏覽器。送給 Gemini 的貼文內容（可能包含朋友的貼文）會傳到 Google；<strong>免費層的輸入可能被用來改善 Google 的產品</strong>。</p>
+      <p class="note">金鑰只存在這台電腦的瀏覽器。送給 Gemini 的貼文內容（可能包含朋友的貼文）與 YouTube 影片字幕會傳到 Google；<strong>免費層的輸入可能被用來改善 Google 的產品</strong>。</p>
       <p id="lastError" class="error" hidden></p>
     </section>
 
@@ -40,6 +40,13 @@
         <label><input type="checkbox" name="youtube"> 隱藏贊助卡片（只用本地規則，不影響影片內的廣告）</label>
         <label><input type="checkbox" name="youtubeShorts"> 隱藏 Shorts</label>
         <label><input type="checkbox" name="youtubeShelves"> 隱藏首頁的推薦區塊（新聞、遊戲等）</label>
+        <label>口播業配段落（需要 API key，和 Facebook 共用每日上限）
+          <select name="youtubeSponsor">
+            <option value="off">關閉</option>
+            <option value="mark">在進度條上標記</option>
+            <option value="skip">自動跳過，可復原</option>
+          </select>
+        </label>
       </section>
 
       <section>

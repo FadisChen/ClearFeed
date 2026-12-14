@@ -1,6 +1,6 @@
 # <img src="icons/icon48.png" alt="" width="32"> FBAD Blocker
 
-隱藏 Facebook 動態牆上的贊助、推薦與 Reels 內容，以及 YouTube 贊助卡片的 Chrome 擴充功能。
+隱藏 Facebook 動態牆上的贊助、推薦與 Reels 內容，以及 YouTube 贊助卡片、Shorts 與影片口播業配的 Chrome 擴充功能。
 
 明確的廣告用本地規則判斷（免費、即時）；業配、推銷這類沒有掛「贊助」標籤的可疑貼文，可交給 Google 的 [`gemini-decision-1`](https://aistudio.google.com/docs/models/gemini-decision-1) 判斷，使用你自己的 API key（BYOK）。
 
@@ -22,7 +22,11 @@
 
 首頁、搜尋結果與影片頁右欄的贊助卡片會直接隱藏（「只標記」模式改為加外框）。只用本地規則，不需要 API key，也不送出任何資料。
 
-**不處理**播放器內的影片廣告和影片中的口播業配。
+可另外開啟隱藏 Shorts、隱藏首頁推薦區塊（兩者預設關閉，同樣只用本地規則）。
+
+**口播業配段落**（需要 API key）：字幕或說明欄出現業配字樣的影片，會把字幕分段交給 Gemini 判斷，在進度條上標出業配段落；也可改成自動跳過（可復原）。沒有字幕的影片偵測不到。這項功能依賴 YouTube 未公開的播放器介面，改版後可能失效。字幕關閉時，擴充功能會讓播放器載入一次字幕再還原你的設定，畫面可能閃一下。
+
+**不處理** YouTube 插入的影片廣告。
 
 ## 安裝
 
@@ -45,11 +49,13 @@
 |---|---|---|
 | 啟用 | 開 | 總開關 |
 | YouTube 贊助卡片 | 開 | 隱藏 YouTube 頁面上的贊助卡片 |
+| YouTube Shorts／推薦區塊 | 關 | 隱藏 Shorts 架與入口／首頁推薦區塊 |
+| YouTube 口播業配 | 標記 | 關閉、在進度條上標記、自動跳過 |
 | 處置方式 | 摺疊 | 摺疊、移除、只標記 |
 | 贊助／推薦／Reels | 全開 | 各類別獨立開關 |
 | LLM 門檻 | 0.8 | 0.5–0.99，越低隱藏越多；只影響 Gemini 的判斷 |
 | 本地規則 | 開 | 關閉後只靠 Gemini（仍依送出範圍），右欄贊助不再處理 |
-| 使用 gemini-decision-1 | 開 | 關閉後不送出任何貼文 |
+| 使用 gemini-decision-1 | 開 | 關閉後不送出任何貼文或字幕，口播業配偵測也停用 |
 | 送出範圍 | 只送可疑貼文 | 或本地規則沒命中的全部送 |
 | 每日 request 上限 | 8000 | 依太平洋時間換日 |
 | 額外指示、各類別定義 | 內建 | 用來微調 Gemini 的判斷，例如「團購、出清也視為廣告」 |
@@ -59,6 +65,7 @@
 
 - API key 存在本機的瀏覽器，content script 只透過訊息取得設定。
 - 送給 Gemini 的內容包含貼文開頭文字（最多 600 字）、作者名稱與外部連結網域，**可能包含朋友的貼文**。
+- 口播業配偵測會送出影片字幕內容，和 Facebook 共用每日上限。
 - **免費層的輸入可能被 Google 用來改善產品。** 在意的話，使用付費層或關閉 Gemini 判斷。
 - 費用與額度以 Google 公告為準：[模型頁](https://aistudio.google.com/docs/models/gemini-decision-1)、[rate limits](https://aistudio.google.com/docs/rate-limits)。
 
@@ -90,7 +97,7 @@ manifest.json
 src/shared/       設定 schema 與預設值
 src/content/      觀察動態牆、本地規則、隱藏貼文
 src/background/   呼叫 Decisions API、批次、快取、額度
-src/youtube/      隱藏 YouTube 贊助卡片
+src/youtube/      YouTube 版面清理與口播業配標記
 src/options/      設定頁
 tests/            單元測試
 docs/             設計文件

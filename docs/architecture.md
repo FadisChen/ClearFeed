@@ -12,6 +12,7 @@
 | `src/content/` | 觀察動態牆、抽取訊號、本地規則、套用處置 |
 | `src/background/` | 唯一持有 API key；批次、快取、額度、呼叫 Decisions API |
 | `src/youtube/` | 把各開關寫到 `<html>` 的 `data-fbad-yt`、`data-fbad-yt-shorts`、`data-fbad-yt-shelves`，由 CSS 隱藏；不需要掃描 DOM |
+| `src/youtube/sponsor.js`、`segments.js`、`captions.main.js` | 口播業配：取得字幕、切窗與合併（純函式）、在播放器上標記；`captions.main.js` 跑在 `world: "MAIN"` 呼叫播放器 API |
 | `src/options/` | 設定頁 |
 | `icons/` | `icon-source.png`（AI 生成的原圖）與 16／32／48／128 縮圖 |
 
@@ -21,6 +22,7 @@ content script 與 service worker 都依序載入 `settings.js`、`rules.js`、`
 - `resolveLabel(node, getById) → string`：沿 `<use href>` 鏈找到文字。
 - `extractSignals(unit) → { labels, headerButtons, headerLines, actionTexts, hasReelLink, hasReelHeading, domains, author, text }`：唯一碰 DOM 的部分。
 - `classifyLocal(signals, categories) → 第一個命中且啟用的類別 | null`：純函式。
+- `youtubeSponsorMode(settings) → 'off' | 'mark' | 'skip'`：總開關或 LLM 關閉時是 `off`。
 - `youtubeFlags(settings) → { yt, shorts, shelves }`：`yt` 是 `'' | 'mark' | 'remove'`，另兩個是布林值；總開關關閉時全部為空。
 - `isSuspicious(signals) → boolean`：是否值得送 LLM。
 - 訊息 `getSettings`：content → background，回傳設定（不含 API key）。
@@ -36,6 +38,18 @@ content script 與 service worker 都依序載入 `settings.js`、`rules.js`、`
 4. 沒命中、LLM 開啟，且 `isSuspicious(signals)` 為真（`l.facebook.com` 外部連結，或解析出「瞭解詳情／立即購／Learn More／Shop Now」類 CTA）：送 background。範圍設為「全部」時略過此過濾。debounce 300ms 或滿 10 則合成一個 request。
 5. 每則貼文一題 `choice`（`normal` / `sponsored` / `suggested` / `reels`），`input` 以 `[POST k]` 分段。
 6. `probabilities[類別] ≥ 門檻` 且類別啟用才處置。
+
+## 口播業配資料流
+1. `sponsor.js`（`document_start`）用 `PerformanceObserver` 記錄含 `pot` 的 `/api/timedtext` 網址。不用 `getEntriesByType`：YouTube 會清掉紀錄。
+2. `yt-navigate-finish` 後，先用訊息 `segmentsReady` 問 background（沒金鑰、已暫停或額度用完且沒有快取時，到此結束，不碰播放器），再等 `#movie_player` 沒有 `ad-showing`。影片資訊一律用 `movie_player.getPlayerResponse()`，不用 `ytInitialPlayerResponse`。
+3. 已有本片的字幕網址（使用者開著字幕）就直接用，不碰播放器。
+4. 沒有的話請 `captions.main.js`：記下 `yt-player-caption-persistence`、`yt-player-caption-sticky-language` → `loadModule('captions')`＋`setOption` → 拿到網址 → `unloadModule` → 還原兩個 key。失敗重試一次。字幕已開啟時不得呼叫 `unloadModule`。
+5. 語言軌取 `audioTracks[defaultAudioTrackIndex].defaultCaptionTrackIndex`，不取第一軌。
+6. 用該網址以 `fmt=json3` 重新抓（去掉 `tlang`）。MAIN world 只回傳網址與說明欄文字，抓取與判斷在 content script。
+7. `chunkTranscript(cues)`：約 30 秒一窗、重疊 5 秒。`hasSponsorHint(text, description)` 沒過就結束。
+8. 訊息 `segments`：content → background，`{ videoId, windows }`；回傳每窗機率或 `{ error }`。每窗一題 `choice`（`content`／`sponsor`），超過 10 題分批，沿用重試、每日上限與 badge。
+9. 原始機率快取在 `storage.local`（key：`videoId`＋提示簽章，最多 500 部）；content 用目前門檻跑 `mergeSegments`。
+10. 標記是 `.ytp-progress-bar` 上我們自己的元素；跳過是設定 `video.currentTime`。
 
 ## 本地規則
 | 類別 | 訊號 | 驗證狀態 |
@@ -60,6 +74,7 @@ content script 與 service worker 都依序載入 `settings.js`、`rules.js`、`
 | 其他單次 400 | 記錄錯誤但不暫停（可能只是某則內容被安全機制擋下） |
 | 網路失敗 | 貼文不隱藏 |
 | 達每日上限 | 只用本地規則 |
+| 拿不到字幕 | 重試一次後放棄，不標記 |
 
 ## 測試
 - `resolveLabel`、`classifyLocal`、批次組裝、回應解析用假物件做單元測試。

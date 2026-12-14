@@ -5,6 +5,8 @@ const BATCH_SIZE = 10;
 const DEBOUNCE_MS = 300;
 const RETRIES_429 = 3;
 const MAX_BAD_REQUESTS = 3;
+const MAX_CACHED_VIDEOS = 500;
+const MAX_WINDOWS = 1000;
 
 let pending = [];
 let timer = null;
@@ -97,15 +99,23 @@ async function recordFailure(e) {
   return setError(e.status, e.message, blocking);
 }
 
+/** 能不能呼叫 API；不能時回傳原因。 */
+async function checkQuota(settings) {
+  const { apiKey, lastError } = await chrome.storage.local.get(['apiKey', 'lastError']);
+  let blocked = null;
+  if (!apiKey) blocked = '尚未設定 API key';
+  else if (lastError?.blocking) blocked = lastError.message;
+  else if ((await readStats()).requests >= settings.dailyLimit) blocked = '已達每日 request 上限';
+  return { apiKey, lastError, blocked };
+}
+
 async function runBatch(batch) {
   const settings = await getSettings();
-  const { apiKey, lastError } = await chrome.storage.local.get(['apiKey', 'lastError']);
+  const { apiKey, lastError, blocked } = await checkQuota(settings);
   const fail = (error) => batch.forEach((item) => item.resolve({ error }));
 
-  if (!apiKey) return fail('尚未設定 API key');
-  if (lastError?.blocking) return fail(lastError.message);
+  if (blocked) return fail(blocked);
   if (!F.enabledCategories(settings).length) return fail('沒有啟用任何類別');
-  if ((await readStats()).requests >= settings.dailyLimit) return fail('已達每日 request 上限');
 
   try {
     const json = await callWithRetry(apiKey, F.buildRequest(batch.map((i) => i.post), settings));
@@ -143,6 +153,68 @@ async function classify(post) {
   return promise;
 }
 
+// --- YouTube 口播業配 ---
+let cacheChain = Promise.resolve();
+
+const readSegmentCache = async () => (await chrome.storage.local.get('segmentCache')).segmentCache || {};
+
+function writeSegmentCache(key, probabilities) {
+  cacheChain = cacheChain.then(async () => {
+    const cache = await readSegmentCache();
+    cache[key] = { at: Date.now(), probabilities };
+    const keys = Object.keys(cache).sort((a, b) => cache[b].at - cache[a].at);
+    for (const old of keys.slice(MAX_CACHED_VIDEOS)) delete cache[old];
+    await chrome.storage.local.set({ segmentCache: cache });
+  }).catch((e) => console.error('segmentCache', e));
+  return cacheChain;
+}
+
+const segmentKey = (videoId) => `${F.SEGMENT_PROMPT_VERSION}:${videoId}`;
+
+/** content script 在碰播放器之前先問：拿到字幕後有沒有辦法判斷。 */
+async function segmentsReady(videoId) {
+  const settings = await getSettings();
+  if (F.youtubeSponsorMode(settings) === 'off') return { ready: false };
+  if ((await readSegmentCache())[segmentKey(videoId)]) return { ready: true };
+  return { ready: !(await checkQuota(settings)).blocked };
+}
+
+async function judgeSegments(key, windows) {
+  const settings = await getSettings();
+  if (F.youtubeSponsorMode(settings) === 'off') return { error: '口播業配偵測已關閉' };
+  const cached = (await readSegmentCache())[key];
+  if (cached?.probabilities.length === windows.length) return { probabilities: cached.probabilities };
+
+  const probabilities = [];
+  for (let i = 0; i < windows.length; i += BATCH_SIZE) {
+    const { apiKey, lastError, blocked } = await checkQuota(settings);
+    if (blocked) return { error: blocked };
+    const batch = windows.slice(i, i + BATCH_SIZE);
+    try {
+      const json = await callWithRetry(apiKey, F.buildSegmentRequest(batch));
+      probabilities.push(...F.parseResponse(json, batch.length));
+      badRequests = 0;
+      if (lastError) await clearError();
+    } catch (e) {
+      await recordFailure(e);
+      return { error: e.message };
+    }
+  }
+  await writeSegmentCache(key, probabilities);
+  return { probabilities };
+}
+
+function segments(videoId, windows) {
+  if (!Array.isArray(windows) || !windows.length || windows.length > MAX_WINDOWS) {
+    return Promise.resolve({ error: '時間窗數量不合理' });
+  }
+  const key = segmentKey(videoId);
+  if (!inFlight.has(key)) {
+    inFlight.set(key, judgeSegments(key, windows).finally(() => inFlight.delete(key)));
+  }
+  return inFlight.get(key);
+}
+
 async function testKey() {
   const { apiKey } = await chrome.storage.local.get('apiKey');
   if (!apiKey) return { ok: false, message: '尚未填入 API key' };
@@ -166,6 +238,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   const handlers = {
     getSettings,
     classify: () => classify(message.post),
+    segments: () => segments(message.videoId, message.windows),
+    segmentsReady: () => segmentsReady(message.videoId),
     hidden: async () => {
       if (!hiddenKeys.has(message.key)) {
         hiddenKeys.add(message.key);

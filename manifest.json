@@ -25,8 +25,14 @@
     },
     {
       "matches": ["https://www.youtube.com/*"],
-      "js": ["src/shared/settings.js", "src/youtube/youtube.js"],
+      "js": ["src/shared/settings.js", "src/youtube/segments.js", "src/youtube/youtube.js", "src/youtube/sponsor.js"],
       "css": ["src/youtube/youtube.css"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://www.youtube.com/*"],
+      "js": ["src/youtube/captions.main.js"],
+      "world": "MAIN",
       "run_at": "document_start"
     }
   ],

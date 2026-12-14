@@ -7,6 +7,7 @@
   const CATEGORY_LABELS = { sponsored: '贊助', suggested: '推薦', reels: 'Reels' };
   const ACTIONS = ['collapse', 'remove', 'mark'];
   const SCOPES = ['suspicious', 'all'];
+  const SPONSOR_MODES = ['off', 'mark', 'skip'];
 
   const DEFAULTS = {
     enabled: true,
@@ -31,6 +32,7 @@
     youtube: true,
     youtubeShorts: false,
     youtubeShelves: false,
+    youtubeSponsor: 'mark',
   };
 
   const clamp = (n, min, max, fallback) =>
@@ -67,6 +69,7 @@
       youtube: bool(s.youtube, DEFAULTS.youtube),
       youtubeShorts: bool(s.youtubeShorts, DEFAULTS.youtubeShorts),
       youtubeShelves: bool(s.youtubeShelves, DEFAULTS.youtubeShelves),
+      youtubeSponsor: SPONSOR_MODES.includes(s.youtubeSponsor) ? s.youtubeSponsor : DEFAULTS.youtubeSponsor,
     };
   }
 
@@ -86,12 +89,15 @@
     shelves: settings.enabled && settings.youtubeShelves,
   });
 
+  /** 口播業配要靠 LLM，所以 LLM 關閉時也停用。 */
+  const youtubeSponsorMode = (settings) => (settings.enabled && settings.llm ? settings.youtubeSponsor : 'off');
+
   /** Gemini 的每日額度在太平洋時間午夜重置。 */
   const pacificDay = (date = new Date()) =>
     new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(date);
 
   return {
     CATEGORIES, CATEGORY_LABELS, DEFAULTS,
-    mergeSettings, enabledCategories, llmSignature, pacificDay, youtubeFlags,
+    mergeSettings, enabledCategories, llmSignature, pacificDay, youtubeFlags, youtubeSponsorMode,
   };
 });
