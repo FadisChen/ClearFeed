@@ -1,5 +1,5 @@
 {
-  "name": "fbad-blocker",
+  "name": "clearfeed",
   "private": true,
   "scripts": {
     "test": "node --test"

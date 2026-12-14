@@ -1,4 +1,4 @@
-# <img src="icons/icon48.png" alt="" width="32"> FBAD Blocker
+# <img src="icons/icon48.png" alt="" width="32"> 清流（ClearFeed）
 
 隱藏 Facebook 動態牆上的贊助、推薦與 Reels 內容，以及 YouTube 贊助卡片、Shorts 與影片口播業配的 Chrome 擴充功能。
 
@@ -41,7 +41,7 @@
 1. 下載或 clone 本專案。
 2. 開啟 `chrome://extensions`，啟用右上角的「開發人員模式」。
 3. 按「載入未封裝項目」，選專案根目錄。
-4. 點工具列的 FBAD Blocker 圖示，按「設定」。
+4. 點工具列的 清流（ClearFeed） 圖示，按「設定」。
 5. （選用）在 [Google AI Studio](https://aistudio.google.com/apikey) 取得 API key，貼到設定頁後按「測試金鑰」。
 6. 重新整理已開啟的 Facebook 與 YouTube 分頁。
 

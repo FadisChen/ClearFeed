@@ -1,4 +1,4 @@
-# FBAD Blocker
+# 清流（ClearFeed）
 
 用 `gemini-decision-1` 與本地規則隱藏 Facebook 贊助／推薦／Reels 與 YouTube 贊助卡片的 Chrome 擴充功能（MV3，純 JS，無 build step）。
 
