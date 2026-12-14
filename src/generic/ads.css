@@ -13,7 +13,10 @@ html[data-fbad-ads='hide'] :is(
   iframe[src*='amazon-adsystem.com'],
   iframe[src*='adnxs.com'],
   [id^='taboola-'],
-  .OUTBRAIN
+  .OUTBRAIN,
+  /* Google 搜尋結果的贊助區塊。 */
+  #tads,
+  [data-text-ad]
 ) {
   display: none !important;
 }
@@ -29,7 +32,10 @@ html[data-fbad-ads='mark'] :is(
   iframe[src*='amazon-adsystem.com'],
   iframe[src*='adnxs.com'],
   [id^='taboola-'],
-  .OUTBRAIN
+  .OUTBRAIN,
+  /* Google 搜尋結果的贊助區塊。 */
+  #tads,
+  [data-text-ad]
 ) {
   outline: 2px dashed #f9a825;
   outline-offset: -2px;

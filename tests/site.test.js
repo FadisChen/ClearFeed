@@ -16,6 +16,8 @@ test('looksLikeAdWall：提到擋廣告才算，一般彈窗不算', () => {
   assert.equal(looksLikeAdWall('Please allow ads on our site'), true);
   assert.equal(looksLikeAdWall('我們使用 cookie 投放個人化廣告'), false);
   assert.equal(looksLikeAdWall('訂閱電子報'), false);
+  assert.equal(looksLikeAdWall('You can turn off personalised advertising at any time'), false);
+  assert.equal(looksLikeAdWall('Turn off your ads blocker'), true);
 });
 
 test('adMode：摺疊視同移除，總開關關閉時停用', () => {

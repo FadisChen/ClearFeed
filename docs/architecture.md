@@ -7,7 +7,7 @@
 ## 分層
 | 目錄 | 職責 |
 |---|---|
-| `manifest.json` | 權限：`storage`；host：`https://www.facebook.com/*`、`https://www.youtube.com/*`、`https://generativelanguage.googleapis.com/*` |
+| `manifest.json` | 權限：`storage`、`scripting`、`activeTab`，選用 `https://*/*`；必要 host：`https://www.facebook.com/*`、`https://www.youtube.com/*`、`https://generativelanguage.googleapis.com/*` |
 | `src/shared/` | 設定 schema 與預設值 |
 | `src/content/` | 觀察動態牆、抽取訊號、本地規則、套用處置 |
 | `src/background/` | 唯一持有 API key；批次、快取、額度、呼叫 Decisions API |
