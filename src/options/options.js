@@ -32,7 +32,7 @@ function showThresholds() {
 }
 
 function fill(settings) {
-  for (const name of ['enabled', 'youtube', 'localRules', 'llm', 'debug']) field(name).checked = settings[name];
+  for (const name of ['enabled', 'youtube', 'youtubeShorts', 'youtubeShelves', 'localRules', 'llm', 'debug']) field(name).checked = settings[name];
   for (const name of ['action', 'llmScope', 'dailyLimit', 'instructions']) field(name).value = settings[name];
   for (const c of F.CATEGORIES) {
     field(`${c}.enabled`).checked = settings.categories[c].enabled;
@@ -49,6 +49,8 @@ function collect() {
     llm: field('llm').checked,
     debug: field('debug').checked,
     youtube: field('youtube').checked,
+    youtubeShorts: field('youtubeShorts').checked,
+    youtubeShelves: field('youtubeShelves').checked,
     action: field('action').value,
     llmScope: field('llmScope').value,
     dailyLimit: field('dailyLimit').valueAsNumber,

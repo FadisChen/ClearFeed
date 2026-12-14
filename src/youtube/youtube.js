@@ -3,9 +3,15 @@
 
   // 實際的隱藏交給 CSS；這裡只把設定反映到 <html> 上。
   function apply(settings) {
-    const mode = F.youtubeMode(settings);
-    if (mode) document.documentElement.setAttribute('data-fbad-yt', mode);
-    else document.documentElement.removeAttribute('data-fbad-yt');
+    const { yt, shorts, shelves } = F.youtubeFlags(settings);
+    const root = document.documentElement;
+    const set = (name, value) => {
+      if (value) root.setAttribute(name, value);
+      else root.removeAttribute(name);
+    };
+    set('data-fbad-yt', yt);
+    set('data-fbad-yt-shorts', shorts ? 'hide' : '');
+    set('data-fbad-yt-shelves', shelves ? 'hide' : '');
   }
 
   chrome.runtime.onMessage.addListener((message) => {

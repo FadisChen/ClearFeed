@@ -29,6 +29,8 @@
     dailyLimit: 8000,
     debug: false,
     youtube: true,
+    youtubeShorts: false,
+    youtubeShelves: false,
   };
 
   const clamp = (n, min, max, fallback) =>
@@ -63,6 +65,8 @@
       dailyLimit: Math.floor(clamp(s.dailyLimit, 0, 1000000, DEFAULTS.dailyLimit)),
       debug: bool(s.debug, DEFAULTS.debug),
       youtube: bool(s.youtube, DEFAULTS.youtube),
+      youtubeShorts: bool(s.youtubeShorts, DEFAULTS.youtubeShorts),
+      youtubeShelves: bool(s.youtubeShelves, DEFAULTS.youtubeShelves),
     };
   }
 
@@ -72,11 +76,15 @@
   const llmSignature = (settings) =>
     JSON.stringify([enabledCategories(settings), settings.instructions, settings.descriptions]);
 
-  /** YouTube 贊助卡片的處置。卡片在格狀版面裡，摺疊列會留下怪異空格，所以摺疊視同移除。 */
-  const youtubeMode = (settings) => {
-    if (!settings.enabled || !settings.youtube) return '';
-    return settings.action === 'mark' ? 'mark' : 'remove';
-  };
+  /**
+   * YouTube 各項隱藏開關。贊助卡片在格狀版面裡，摺疊列會留下怪異空格，所以摺疊視同移除；
+   * Shorts 與推薦區塊是版面偏好，不受處置方式影響。
+   */
+  const youtubeFlags = (settings) => ({
+    yt: settings.enabled && settings.youtube ? (settings.action === 'mark' ? 'mark' : 'remove') : '',
+    shorts: settings.enabled && settings.youtubeShorts,
+    shelves: settings.enabled && settings.youtubeShelves,
+  });
 
   /** Gemini 的每日額度在太平洋時間午夜重置。 */
   const pacificDay = (date = new Date()) =>
@@ -84,6 +92,6 @@
 
   return {
     CATEGORIES, CATEGORY_LABELS, DEFAULTS,
-    mergeSettings, enabledCategories, llmSignature, pacificDay, youtubeMode,
+    mergeSettings, enabledCategories, llmSignature, pacificDay, youtubeFlags,
   };
 });

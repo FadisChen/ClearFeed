@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { mergeSettings, pacificDay, llmSignature, youtubeMode, DEFAULTS } = require('../src/shared/settings.js');
+const { mergeSettings, pacificDay, llmSignature, youtubeFlags, DEFAULTS } = require('../src/shared/settings.js');
 
 test('空值得到預設值', () => {
   assert.deepEqual(mergeSettings(undefined), DEFAULTS);
@@ -24,9 +24,22 @@ test('pacificDay 以太平洋時間換日', () => {
   assert.equal(pacificDay(new Date('2026-01-02T08:00:00Z')), '2026-01-02');
 });
 
-test('youtubeMode：摺疊視同移除，可單獨關閉', () => {
-  assert.equal(youtubeMode(mergeSettings()), 'remove');
-  assert.equal(youtubeMode(mergeSettings({ action: 'mark' })), 'mark');
-  assert.equal(youtubeMode(mergeSettings({ youtube: false })), '');
-  assert.equal(youtubeMode(mergeSettings({ enabled: false })), '');
+test('youtubeFlags：贊助卡片摺疊視同移除，可單獨關閉', () => {
+  assert.equal(youtubeFlags(mergeSettings()).yt, 'remove');
+  assert.equal(youtubeFlags(mergeSettings({ action: 'mark' })).yt, 'mark');
+  assert.equal(youtubeFlags(mergeSettings({ youtube: false })).yt, '');
+});
+
+test('youtubeFlags：Shorts 與推薦區塊預設關閉，不受處置方式與贊助開關影響', () => {
+  assert.deepEqual(youtubeFlags(mergeSettings()), { yt: 'remove', shorts: false, shelves: false });
+  assert.deepEqual(
+    youtubeFlags(mergeSettings({ action: 'mark', youtube: false, youtubeShorts: true, youtubeShelves: true })),
+    { yt: '', shorts: true, shelves: true },
+  );
+  assert.equal(mergeSettings({ youtubeShorts: 'yes' }).youtubeShorts, false);
+});
+
+test('youtubeFlags：總開關關閉時全部停用', () => {
+  const settings = mergeSettings({ enabled: false, youtubeShorts: true, youtubeShelves: true });
+  assert.deepEqual(youtubeFlags(settings), { yt: '', shorts: false, shelves: false });
 });

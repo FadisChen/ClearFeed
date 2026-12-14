@@ -11,7 +11,7 @@
 | `src/shared/` | 設定 schema 與預設值 |
 | `src/content/` | 觀察動態牆、抽取訊號、本地規則、套用處置 |
 | `src/background/` | 唯一持有 API key；批次、快取、額度、呼叫 Decisions API |
-| `src/youtube/` | 把設定寫到 `<html data-fbad-yt>`，由 CSS 隱藏贊助卡片；不需要掃描 DOM |
+| `src/youtube/` | 把各開關寫到 `<html>` 的 `data-fbad-yt`、`data-fbad-yt-shorts`、`data-fbad-yt-shelves`，由 CSS 隱藏；不需要掃描 DOM |
 | `src/options/` | 設定頁 |
 | `icons/` | `icon-source.png`（AI 生成的原圖）與 16／32／48／128 縮圖 |
 
@@ -21,6 +21,7 @@ content script 與 service worker 都依序載入 `settings.js`、`rules.js`、`
 - `resolveLabel(node, getById) → string`：沿 `<use href>` 鏈找到文字。
 - `extractSignals(unit) → { labels, headerButtons, headerLines, actionTexts, hasReelLink, hasReelHeading, domains, author, text }`：唯一碰 DOM 的部分。
 - `classifyLocal(signals, categories) → 第一個命中且啟用的類別 | null`：純函式。
+- `youtubeFlags(settings) → { yt, shorts, shelves }`：`yt` 是 `'' | 'mark' | 'remove'`，另兩個是布林值；總開關關閉時全部為空。
 - `isSuspicious(signals) → boolean`：是否值得送 LLM。
 - 訊息 `getSettings`：content → background，回傳設定（不含 API key）。
 - 訊息 `classify`：content → background，`{ post: { key, text, author, domains } }`；回傳 `{ probabilities }` 或 `{ error }`。門檻由 content 套用，改門檻不必重新呼叫 API。

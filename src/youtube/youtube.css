@@ -13,3 +13,19 @@ html[data-fbad-yt='mark'] :is(ytd-ad-slot-renderer, #masthead-ad, #player-ads) {
   outline: 2px dashed #f9a825;
   outline-offset: -2px;
 }
+
+/* Shorts：首頁與訂閱頁的 Shorts 架、搜尋結果的 Shorts 格、側欄入口。 */
+html[data-fbad-yt-shorts] :is(
+  ytd-rich-section-renderer:has(ytd-rich-shelf-renderer[is-shorts]),
+  grid-shelf-view-model:has(ytm-shorts-lockup-view-model),
+  ytd-guide-entry-renderer:has(a[title='Shorts']),
+  ytd-mini-guide-entry-renderer:has(a[title='Shorts'])
+) {
+  display: none !important;
+}
+
+/* 首頁推薦區塊。Shorts 架由上面的開關管；提示使用者開始搜尋的區塊保留。 */
+html[data-fbad-yt-shelves] ytd-browse[page-subtype='home']
+  ytd-rich-section-renderer:not(:has(ytd-rich-shelf-renderer[is-shorts], ytd-feed-nudge-renderer)) {
+  display: none !important;
+}
