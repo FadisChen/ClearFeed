@@ -6,6 +6,8 @@
 
   let settings = null;
   let scanTimer = null;
+  // 影響 LLM 的設定每改一次就加一，用來丟掉改之前送出的請求回應。
+  let generation = 0;
   const states = new WeakMap();
   const revealed = new Set();
 
@@ -89,9 +91,14 @@
     st.probabilities = null;
     st.error = null;
     render(unit, st);
-    const signature = F.llmSignature(settings);
+    const asked = generation;
     const response = await send({ type: 'classify', post: { key: st.id, text, author, domains, kind } });
-    if (states.get(unit) !== st || st.requested !== kind || signature !== F.llmSignature(settings)) return;
+    if (asked !== generation || states.get(unit) !== st || st.requested !== kind) return;
+    // 背景的設定已經和送出時不同：清掉記號，下次掃描再決定要不要問。
+    if (response?.stale) {
+      st.requested = false;
+      return scheduleScan();
+    }
     st.probabilities = response?.probabilities || null;
     st.error = response?.error || (response ? null : '無法連線背景程式');
     render(unit, st);
@@ -218,8 +225,10 @@
   const scheduleScan = () => { scanTimer ??= setTimeout(scan, 150); };
 
   function applySettings(next) {
-    const llmChanged = F.llmSignature(settings) !== F.llmSignature(next);
+    const llmChanged = F.llmSignature(settings) !== F.llmSignature(next)
+      || F.llmActive(settings) !== F.llmActive(next);
     settings = next;
+    if (llmChanged) generation += 1;
     for (const unit of document.querySelectorAll(UNIT)) {
       const st = states.get(unit);
       if (!st) continue;

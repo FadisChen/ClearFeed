@@ -79,8 +79,10 @@ async function post(apiKey, body) {
   throw error;
 }
 
-async function callWithRetry(apiKey, body) {
+/** stillWanted 在每次送出前確認；排隊或等重試的期間，使用者可能已經關掉開關。 */
+async function callWithRetry(apiKey, body, stillWanted) {
   for (let attempt = 0; ; attempt++) {
+    if (!await stillWanted()) throw Object.assign(new Error('設定已變更'), { stale: true });
     try {
       return await post(apiKey, body);
     } catch (e) {
@@ -113,18 +115,29 @@ async function runBatch(batch) {
   const settings = await getSettings();
   const { apiKey, lastError, blocked } = await checkQuota(settings);
   const fail = (error) => batch.forEach((item) => item.resolve({ error }));
+  // stale：判斷依據的設定已經過時，content script 丟掉這次回應、需要時重問。
+  const discard = (items) => items.forEach((item) => item.resolve({ stale: true }));
 
+  if (!F.llmActive(settings)) return discard(batch);
   if (blocked) return fail(blocked);
   if (!F.enabledCategories(settings).length) return fail('沒有啟用任何類別');
 
+  // cacheKey 是排隊當下的設定算的；設定改過的項目不能用新提示詢問後寫進舊 key。
+  const signature = F.llmSignature(settings);
+  discard(batch.filter((item) => item.signature !== signature));
+  batch = batch.filter((item) => item.signature === signature);
+  if (!batch.length) return;
+
   try {
-    const json = await callWithRetry(apiKey, F.buildRequest(batch.map((i) => i.post), settings));
+    const json = await callWithRetry(apiKey, F.buildRequest(batch.map((i) => i.post), settings),
+      async () => F.llmActive(await getSettings()));
     const results = F.parseResponse(json, batch.length);
     badRequests = 0;
     if (lastError) await clearError();
     await chrome.storage.session.set(Object.fromEntries(batch.map((item, i) => [item.cacheKey, results[i]])));
     batch.forEach((item, i) => item.resolve({ probabilities: results[i] }));
   } catch (e) {
+    if (e.stale) return discard(batch);
     await recordFailure(e);
     fail(e.message);
   }
@@ -145,7 +158,7 @@ async function classify(post) {
   if (inFlight.has(cacheKey)) return inFlight.get(cacheKey);
 
   const promise = new Promise((resolve) => {
-    pending.push({ post, cacheKey, resolve });
+    pending.push({ post, signature, cacheKey, resolve });
     if (pending.length >= BATCH_SIZE) flush();
     else timer ??= setTimeout(flush, DEBOUNCE_MS);
   }).finally(() => inFlight.delete(cacheKey));
@@ -180,22 +193,24 @@ async function segmentsReady(videoId) {
 }
 
 async function judgeSegments(key, windows) {
-  const settings = await getSettings();
-  if (F.youtubeSponsorMode(settings) === 'off') return { error: '口播業配偵測已關閉' };
+  const wanted = async () => F.youtubeSponsorMode(await getSettings()) !== 'off';
+  const off = { error: '口播業配偵測已關閉' };
+  if (!await wanted()) return off;
   const cached = (await readSegmentCache())[key];
   if (cached?.probabilities.length === windows.length) return { probabilities: cached.probabilities };
 
   const probabilities = [];
   for (let i = 0; i < windows.length; i += BATCH_SIZE) {
-    const { apiKey, lastError, blocked } = await checkQuota(settings);
+    const { apiKey, lastError, blocked } = await checkQuota(await getSettings());
     if (blocked) return { error: blocked };
     const batch = windows.slice(i, i + BATCH_SIZE);
     try {
-      const json = await callWithRetry(apiKey, F.buildSegmentRequest(batch));
+      const json = await callWithRetry(apiKey, F.buildSegmentRequest(batch), wanted);
       probabilities.push(...F.parseResponse(json, batch.length));
       badRequests = 0;
       if (lastError) await clearError();
     } catch (e) {
+      if (e.stale) return off;
       await recordFailure(e);
       return { error: e.message };
     }
@@ -263,8 +278,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   return true;
 });
 
-chrome.storage.onChanged.addListener(async (changes, area) => {
-  if (area !== 'local' || !(changes.settings || changes.apiKey)) return;
+// 廣播排隊執行：快速切換開關時，較早的一次不能比較晚的一次後送到分頁。
+let settingsChain = Promise.resolve();
+
+async function broadcastSettings() {
   await clearError();
   const settings = await getSettings();
   const tabs = await chrome.tabs.query({ url: ['https://www.facebook.com/*', 'https://www.youtube.com/*'] });
@@ -272,4 +289,9 @@ chrome.storage.onChanged.addListener(async (changes, area) => {
     chrome.tabs.sendMessage(tab.id, { type: 'settings', settings }).catch(() => {});
   }
   await pushAdMode();
+}
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local' || !(changes.settings || changes.apiKey)) return;
+  settingsChain = settingsChain.then(broadcastSettings).catch((e) => console.error('settings', e));
 });

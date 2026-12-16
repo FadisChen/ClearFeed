@@ -98,8 +98,11 @@
   /** 通用隱藏廣告的處置；和 YouTube 一樣，摺疊視同移除。 */
   const adMode = (settings) => (settings.enabled ? (settings.action === 'mark' ? 'mark' : 'hide') : '');
 
+  /** 現在能不能送資料給 LLM。 */
+  const llmActive = (settings) => settings.enabled && settings.llm;
+
   /** 口播業配要靠 LLM，所以 LLM 關閉時也停用。 */
-  const youtubeSponsorMode = (settings) => (settings.enabled && settings.llm ? settings.youtubeSponsor : 'off');
+  const youtubeSponsorMode = (settings) => (llmActive(settings) ? settings.youtubeSponsor : 'off');
 
   /** Gemini 的每日額度在太平洋時間午夜重置。 */
   const pacificDay = (date = new Date()) =>
@@ -107,6 +110,6 @@
 
   return {
     CATEGORIES, CATEGORY_LABELS, DEFAULTS,
-    mergeSettings, enabledCategories, llmSignature, pacificDay, youtubeFlags, youtubeSponsorMode, adMode,
+    mergeSettings, enabledCategories, llmSignature, llmActive, pacificDay, youtubeFlags, youtubeSponsorMode, adMode,
   };
 });
