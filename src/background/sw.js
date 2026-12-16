@@ -152,7 +152,7 @@ function flush() {
 
 async function classify(post) {
   const signature = F.llmSignature(await getSettings());
-  const cacheKey = `c:${F.hashText(`${signature}|${post.kind}|${post.key}`)}`;
+  const cacheKey = `c:${F.hashText(`${F.MODEL}|${signature}|${post.kind}|${post.key}`)}`;
   const cached = (await chrome.storage.session.get(cacheKey))[cacheKey];
   if (cached) return { probabilities: cached };
   if (inFlight.has(cacheKey)) return inFlight.get(cacheKey);
@@ -182,7 +182,7 @@ function writeSegmentCache(key, probabilities) {
   return cacheChain;
 }
 
-const segmentKey = (videoId) => `${F.SEGMENT_PROMPT_VERSION}:${videoId}`;
+const segmentKey = (videoId) => `${F.MODEL}:${F.SEGMENT_PROMPT_VERSION}:${videoId}`;
 
 /** content script 在碰播放器之前先問：拿到字幕後有沒有辦法判斷。 */
 async function segmentsReady(videoId) {

@@ -52,7 +52,7 @@ content script 與 service worker 都依序載入 `settings.js`、`rules.js`、`
 6. 用該網址以 `fmt=json3` 重新抓（去掉 `tlang`）。MAIN world 只回傳網址與說明欄文字，抓取與判斷在 content script。
 7. `chunkTranscript(cues)`：約 30 秒一窗、重疊 5 秒。`hasSponsorHint(text, description)` 沒過就結束。
 8. 訊息 `segments`：content → background，`{ videoId, windows }`；回傳每窗機率或 `{ error }`。每窗一題 `choice`（`content`／`sponsor`），超過 10 題分批，沿用重試、每日上限與 badge。
-9. 原始機率快取在 `storage.local`（key：`videoId`＋提示簽章，最多 500 部）；content 用目前門檻跑 `mergeSegments`。
+9. 原始機率快取在 `storage.local`（key：模型＋提示版本＋`videoId`，最多 500 部）；content 用目前門檻跑 `mergeSegments`。
 10. 標記是 `.ytp-progress-bar` 上我們自己的元素；跳過是設定 `video.currentTime`。
 
 ## 推薦依興趣判斷
@@ -83,7 +83,7 @@ content script 與 service worker 都依序載入 `settings.js`、`rules.js`、`
 
 ## 儲存
 - `chrome.storage.local`：設定與 API key。設為 `TRUSTED_CONTEXTS`，content script 讀不到，改由 background 用訊息推送設定。
-- `chrome.storage.session`：判斷結果快取（key 是內容 hash）。
+- `chrome.storage.session`：判斷結果快取（key 是模型、提示簽章與內容的 hash）。
 - 每日計數與統計存 `storage.local`，依太平洋時間換日（與 RPD 重置一致）。
 
 ## 錯誤處理

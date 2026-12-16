@@ -137,3 +137,12 @@ test('快速關再開：分頁最後收到的是最新設定', async () => {
   await sleep(150);
   assert.equal(sw.sent.at(-1).settings.llm, true);
 });
+
+test('換模型後不沿用舊的口播業配快取', async () => {
+  const sw = loadWorker();
+  const old = { at: 1, probabilities: [{ content: 0, sponsor: 1 }] };
+  sw.local.data.segmentCache = { '1:v1': old };
+  await sw.send({ type: 'segments', videoId: 'v1', windows: [{ text: '片段' }] });
+  assert.equal(sw.requests.length, 1);
+  assert.equal(sw.requests[0].model, 'gemini-decision-2');
+});

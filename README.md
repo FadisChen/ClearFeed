@@ -2,7 +2,7 @@
 
 隱藏 Facebook 動態牆上的贊助、推薦與 Reels 內容，以及 YouTube 贊助卡片、Shorts 與影片口播業配的 Chrome 擴充功能。
 
-明確的廣告用本地規則判斷（免費、即時）；業配、推銷這類沒有掛「贊助」標籤的可疑貼文，可交給 Google 的 [`gemini-decision-1`](https://aistudio.google.com/docs/models/gemini-decision-1) 判斷，使用你自己的 API key（BYOK）。
+明確的廣告用本地規則判斷（免費、即時）；業配、推銷這類沒有掛「贊助」標籤的可疑貼文，可交給 Google 的 [`gemini-decision-2`](https://aistudio.google.com/docs/models/gemini-decision-2) 判斷，使用你自己的 API key（BYOK）。
 
 ## 功能
 
@@ -61,7 +61,7 @@
 | 贊助／推薦／Reels | 全開 | 各類別獨立開關 |
 | LLM 門檻 | 0.8 | 0.5–0.99，越低隱藏越多；只影響 Gemini 的判斷 |
 | 本地規則 | 開 | 關閉後只靠 Gemini（仍依送出範圍），右欄贊助不再處理 |
-| 使用 gemini-decision-1 | 開 | 關閉後不送出任何貼文或字幕，口播業配偵測也停用 |
+| 使用 gemini-decision-2 | 開 | 關閉後不送出任何貼文或字幕，口播業配偵測也停用 |
 | 送出範圍 | 只送可疑貼文 | 或本地規則沒命中的全部送 |
 | 每日 request 上限 | 8000 | 依太平洋時間換日 |
 | 有興趣／不想看的內容 | 空 | 推薦貼文依此決定保留或摺疊 |
@@ -74,7 +74,7 @@
 - 送給 Gemini 的內容包含貼文開頭文字（最多 600 字）、作者名稱與外部連結網域，**可能包含朋友的貼文**。
 - 口播業配偵測會送出影片字幕內容，和 Facebook 共用每日上限。
 - **免費層的輸入可能被 Google 用來改善產品。** 在意的話，使用付費層或關閉 Gemini 判斷。
-- 費用與額度以 Google 公告為準：[模型頁](https://aistudio.google.com/docs/models/gemini-decision-1)、[rate limits](https://aistudio.google.com/docs/rate-limits)。
+- 費用與額度以 Google 公告為準：[模型頁](https://aistudio.google.com/docs/models/gemini-decision-2)、[rate limits](https://aistudio.google.com/docs/rate-limits)。
 
 ## 限制
 

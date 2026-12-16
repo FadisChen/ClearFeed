@@ -6,7 +6,7 @@ const { mergeSettings } = require('../src/shared/settings.js');
 test('buildRequest：每則一題，選項只含啟用的類別', () => {
   const settings = mergeSettings({ categories: { reels: { enabled: false } }, instructions: '團購也算廣告' });
   const req = buildRequest([{ text: 'A'.repeat(1000), author: '甲', domains: ['x.com'] }, { text: 'B' }], settings);
-  assert.equal(req.model, 'gemini-decision-1');
+  assert.equal(req.model, 'gemini-decision-2');
   assert.deepEqual(Object.keys(req.questions), ['p1', 'p2']);
   assert.equal(req.questions.p1.type, 'choice');
   assert.deepEqual(Object.keys(req.questions.p1.criteria), ['normal', 'sponsored', 'suggested']);

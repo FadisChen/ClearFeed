@@ -7,7 +7,7 @@
   else root.FBAD = Object.assign(root.FBAD || {}, api);
 })(globalThis, function (shared) {
   const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/decisions';
-  const MODEL = 'gemini-decision-1';
+  const MODEL = 'gemini-decision-2';
   const MAX_TEXT = 600;
   const MAX_SEGMENT_TEXT = 1000;
 
