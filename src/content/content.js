@@ -94,10 +94,12 @@
     const asked = generation;
     const response = await send({ type: 'classify', post: { key: st.id, text, author, domains, kind } });
     if (asked !== generation || states.get(unit) !== st || st.requested !== kind) return;
-    // 背景的設定已經和送出時不同：清掉記號，下次掃描再決定要不要問。
+    // 背景的設定已經和送出時不同。分頁可能漏收廣播，主動拿一次最新設定，避免一直重問。
     if (response?.stale) {
       st.requested = false;
-      return scheduleScan();
+      const fresh = await send({ type: 'getSettings' });
+      if (fresh && !fresh.error) applySettings(fresh);
+      return;
     }
     st.probabilities = response?.probabilities || null;
     st.error = response?.error || (response ? null : '無法連線背景程式');
@@ -244,12 +246,17 @@
   }
 
   async function start() {
-    const response = await send({ type: 'getSettings' });
-    if (!response || response.error) return;
-    settings = response;
+    // 先監聽再讀設定：讀取途中的廣播不能漏掉，也不能被較舊的回覆蓋掉。
     chrome.runtime.onMessage.addListener((message) => {
-      if (message?.type === 'settings') applySettings(message.settings);
+      if (message?.type !== 'settings') return;
+      if (settings) applySettings(message.settings);
+      else settings = message.settings;
     });
+    const response = await send({ type: 'getSettings' });
+    if (!settings) {
+      if (!response || response.error) return;
+      settings = response;
+    }
     new MutationObserver(scheduleScan).observe(document.body, { childList: true, subtree: true });
     addEventListener('scroll', scheduleScan, { passive: true, capture: true });
     scan();

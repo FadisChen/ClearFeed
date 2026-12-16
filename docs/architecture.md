@@ -30,7 +30,7 @@ content script 與 service worker 都依序載入 `settings.js`、`rules.js`、`
 - `youtubeFlags(settings) → { yt, shorts, shelves }`：`yt` 是 `'' | 'mark' | 'remove'`，另兩個是布林值；總開關關閉時全部為空。
 - `isSuspicious(signals) → boolean`：是否值得送 LLM。
 - 訊息 `getSettings`：content → background，回傳設定（不含 API key）。
-- 訊息 `classify`：content → background，`{ post: { key, text, author, domains } }`；回傳 `{ probabilities }`、`{ error }` 或 `{ stale: true }`（排隊期間 LLM 被關掉或提示相關設定改了；content 丟掉回應，下次掃描再決定要不要問）。門檻由 content 套用，改門檻不必重新呼叫 API。
+- 訊息 `classify`：content → background，`{ post: { key, text, author, domains } }`；回傳 `{ probabilities }`、`{ error }` 或 `{ stale: true }`（排隊期間 LLM 被關掉或提示相關設定改了；content 丟掉回應並重讀設定，再決定要不要問）。門檻由 content 套用，改門檻不必重新呼叫 API。
 - 訊息 `hidden`：content → background，累計隱藏數。
 - 訊息 `settings`：background → FB 與 YouTube 分頁，設定或金鑰改變時推送；多次改變排隊處理，最後送到的一定是最新值。
 - 訊息 `testKey`：options → background；回傳回應的欄位名稱與型別。
