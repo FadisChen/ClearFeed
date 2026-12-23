@@ -36,10 +36,10 @@ test('hasSponsorHint：看轉錄稿與說明欄，不分大小寫', () => {
   assert.equal(hasSponsorHint('這次跟某某合作', ''), true);
 });
 
-test('mergeSegments：依門檻取業配窗，重疊或相接的合併', () => {
+test('mergeSegments：依門檻取業配窗，重疊的合併，和非業配窗重疊的邊界裁掉', () => {
   const windows = [[0, 30], [25, 55], [50, 80], [75, 105], [200, 230]].map(([start, end]) => ({ start, end }));
   const p = [0.1, 0.9, 0.85, 0.2, 0.95].map((sponsor) => ({ sponsor }));
-  assert.deepEqual(mergeSegments(windows, p, 0.8), [{ start: 25, end: 80 }, { start: 200, end: 230 }]);
+  assert.deepEqual(mergeSegments(windows, p, 0.8), [{ start: 30, end: 75 }, { start: 200, end: 230 }]);
   assert.deepEqual(mergeSegments(windows, p, 0.99), []);
 });
 
@@ -48,4 +48,10 @@ test('buildSegmentRequest：每個時間窗一題', () => {
   assert.deepEqual(Object.keys(body.questions), ['p1', 'p2']);
   assert.deepEqual(Object.keys(body.questions.p1.criteria), ['content', 'sponsor']);
   assert.match(body.input, /\[PART 1\]\n甲[\s\S]*\[PART 2\]\n乙/);
+});
+
+test('mergeSegments：沒有結果的鄰窗不裁，隔著空檔的鄰窗不影響', () => {
+  const windows = [[0, 30], [25, 55], [50, 80], [150, 180]].map(([start, end]) => ({ start, end }));
+  const p = [null, { sponsor: 0.9 }, { sponsor: 0.1 }, { sponsor: 0.9 }];
+  assert.deepEqual(mergeSegments(windows, p, 0.8), [{ start: 25, end: 50 }, { start: 150, end: 180 }]);
 });

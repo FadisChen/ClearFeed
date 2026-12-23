@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { mergeSettings, pacificDay, llmSignature, youtubeFlags, DEFAULTS } = require('../src/shared/settings.js');
+const { mergeSettings, pacificDay, llmSignature, youtubeFlags, describeStatus, DEFAULTS } = require('../src/shared/settings.js');
 
 test('空值得到預設值', () => {
   assert.deepEqual(mergeSettings(undefined), DEFAULTS);
@@ -51,4 +51,14 @@ test('youtubeSponsorMode：預設只標記；總開關或 LLM 關閉時停用', 
   assert.equal(youtubeSponsorMode(mergeSettings({ youtubeSponsor: 'nope' })), 'mark');
   assert.equal(youtubeSponsorMode(mergeSettings({ enabled: false })), 'off');
   assert.equal(youtubeSponsorMode(mergeSettings({ llm: false })), 'off');
+});
+
+test('describeStatus：不是今天的統計歸零，錯誤寫明是否暫停', () => {
+  const today = describeStatus({ day: pacificDay(), hidden: 3, requests: 2, tokens: 10 }, undefined);
+  assert.equal(today.stats, '隱藏 3 則・API 呼叫 2 次・token 10');
+  assert.equal(today.error, '');
+  const old = describeStatus({ day: '2000-01-01', hidden: 3, requests: 2, tokens: 10 },
+    { status: 401, message: 'bad key', blocking: true, at: 0 });
+  assert.match(old.stats, /隱藏 0 則/);
+  assert.match(old.error, /401 bad key（已暫停呼叫/);
 });

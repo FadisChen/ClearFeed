@@ -6,11 +6,16 @@
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
+  <label class="master"><input id="enabled" type="checkbox"> 啟用清流</label>
+  <p id="stats" class="note"></p>
+  <p id="lastError" class="error" hidden></p>
+  <hr>
   <p id="site"></p>
   <label id="row" hidden><input id="toggle" type="checkbox"> 在這個網站隱藏廣告</label>
   <p id="note" class="note"></p>
   <button id="retry" type="button" hidden>重新啟用</button>
   <button id="options" type="button">設定</button>
+  <script src="../shared/settings.js"></script>
   <script src="../generic/site.js"></script>
   <script src="popup.js"></script>
 </body>

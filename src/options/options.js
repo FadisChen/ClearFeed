@@ -68,13 +68,10 @@ function collect() {
 
 async function showStatus() {
   const { stats, lastError } = await chrome.storage.local.get(['stats', 'lastError']);
-  const s = stats?.day === F.pacificDay() ? stats : { hidden: 0, requests: 0, tokens: 0 };
-  $('stats').textContent = `隱藏 ${s.hidden} 則・API 呼叫 ${s.requests} 次・token ${s.tokens}`;
-  $('lastError').hidden = !lastError;
-  if (lastError) {
-    $('lastError').textContent = `最近的錯誤（${new Date(lastError.at).toLocaleTimeString()}）：`
-      + `${lastError.status || ''} ${lastError.message}${lastError.blocking ? '（已暫停呼叫，修改設定或金鑰後恢復）' : ''}`;
-  }
+  const status = F.describeStatus(stats, lastError);
+  $('stats').textContent = status.stats;
+  $('lastError').hidden = !status.error;
+  $('lastError').textContent = status.error;
 }
 
 const saveKey = () => chrome.storage.local.set({ apiKey: $('apiKey').value.trim() });
@@ -105,7 +102,11 @@ async function init() {
       ? `成功。回應格式：\n${JSON.stringify(r.shape, null, 2)}`
       : `失敗：${r.status || ''} ${r.message || r.error}`;
   });
-  chrome.storage.onChanged.addListener(showStatus);
+  chrome.storage.onChanged.addListener((changes) => {
+    // popup 也能切換總開關；不同步的話，這一頁下次存檔會蓋回舊值。
+    if (changes.settings) field('enabled').checked = F.mergeSettings(changes.settings.newValue).enabled;
+    showStatus();
+  });
   showStatus();
 }
 

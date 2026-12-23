@@ -15,10 +15,10 @@ test('buildRequest：每則一題，選項只含啟用的類別', () => {
   assert.ok(!req.input.includes('A'.repeat(601)));
 });
 
-test('parseResponse：取出機率，缺欄位時丟出明確錯誤', () => {
+test('parseResponse：取出機率，缺的題目是 null，全部都缺才丟出錯誤', () => {
   const json = { answers: { p1: { probabilities: { normal: 1 } } } };
   assert.deepEqual(parseResponse(json, 1), [{ normal: 1 }]);
-  assert.throws(() => parseResponse(json, 2), /answers\.p2\.probabilities/);
+  assert.deepEqual(parseResponse(json, 2), [{ normal: 1 }, null]);
   assert.throws(() => parseResponse({}, 1), /answers\.p1/);
 });
 

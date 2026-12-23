@@ -23,19 +23,28 @@ async function reconcile() {
   const stale = registered.filter((id) => !wanted.some((origin) => scriptId(origin) === id));
   if (stale.length) await chrome.scripting.unregisterContentScripts({ ids: stale });
   for (const origin of wanted) {
-    if (!registered.includes(scriptId(origin))) {
-      await chrome.scripting.registerContentScripts([{
-        id: scriptId(origin), matches: [`${origin}/*`], runAt: 'document_start', persistAcrossSessions: true, ...AD_FILES,
-      }]);
+    // 一個網站失敗（例如分頁已關閉）不能擋住其他網站。
+    try {
+      await enableSite(origin, registered.includes(scriptId(origin)));
+    } catch (e) {
+      console.warn('ads', origin, e.message);
     }
-    // 剛啟用的分頁直接注入，不必重新整理。
-    const tabId = pendingTabs.get(origin);
-    if (tabId === undefined) continue;
-    pendingTabs.delete(origin);
-    await chrome.scripting.insertCSS({ target: { tabId }, files: AD_FILES.css });
-    await chrome.scripting.executeScript({ target: { tabId }, files: AD_FILES.js });
-    await sendAdMode(tabId, origin);
   }
+}
+
+async function enableSite(origin, registered) {
+  if (!registered) {
+    await chrome.scripting.registerContentScripts([{
+      id: scriptId(origin), matches: [`${origin}/*`], runAt: 'document_start', persistAcrossSessions: true, ...AD_FILES,
+    }]);
+  }
+  // 剛啟用的分頁直接注入，不必重新整理。
+  const tabId = pendingTabs.get(origin);
+  if (tabId === undefined) return;
+  pendingTabs.delete(origin);
+  await chrome.scripting.insertCSS({ target: { tabId }, files: AD_FILES.css });
+  await chrome.scripting.executeScript({ target: { tabId }, files: AD_FILES.js });
+  await sendAdMode(tabId, origin);
 }
 
 async function modeFor(origin) {

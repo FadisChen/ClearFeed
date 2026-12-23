@@ -77,13 +77,11 @@
     return { model: MODEL, input, questions };
   }
 
+  /** 個別題目缺答案時該題是 null；全部都缺代表格式不對，丟出錯誤。 */
   function parseResponse(json, count) {
-    return Array.from({ length: count }, (_, i) => {
-      const key = `p${i + 1}`;
-      const probabilities = json && json.answers && json.answers[key] && json.answers[key].probabilities;
-      if (!probabilities) throw new Error(`回應缺少 answers.${key}.probabilities`);
-      return probabilities;
-    });
+    const results = Array.from({ length: count }, (_, i) => json?.answers?.[`p${i + 1}`]?.probabilities || null);
+    if (!results.some(Boolean)) throw new Error('回應缺少 answers.p1.probabilities');
+    return results;
   }
 
   /** 超過各自門檻且啟用的類別中，取機率最高者。 */

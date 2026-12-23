@@ -102,7 +102,7 @@
     if (video && video.id === id && video.busy) return;
     run += 1;
     clear();
-    video = id && { id, skipped: new Set(), segments: [], busy: true };
+    video = id && { id, skipped: [], segments: [], busy: true };
     if (!video) return;
     const current = video;
     analyze(id, run)
@@ -163,12 +163,12 @@
     drawMarks();
     if (mode() !== 'skip') return;
     const time = media.currentTime;
-    const index = video.segments.findIndex((s) => time >= s.start && time < s.end - 0.5);
-    // 每段只跳一次：使用者復原或往回拖就代表想看。
-    if (index < 0 || video.skipped.has(index)) return;
-    video.skipped.add(index);
+    const segment = video.segments.find((s) => time >= s.start && time < s.end - 0.5);
+    // 每段只跳一次：使用者復原或往回拖就代表想看。記時間而不是索引，改門檻後段落會重算。
+    if (!segment || video.skipped.some((s) => segment.start < s.end && segment.end > s.start)) return;
+    video.skipped.push(segment);
     const from = time;
-    media.currentTime = video.segments[index].end;
+    media.currentTime = segment.end;
     showToast(media, from);
   }
 

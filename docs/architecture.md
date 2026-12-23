@@ -14,7 +14,7 @@
 | `src/youtube/` | 把各開關寫到 `<html>` 的 `data-fbad-yt`、`data-fbad-yt-shorts`、`data-fbad-yt-shelves`，由 CSS 隱藏；不需要掃描 DOM |
 | `src/youtube/sponsor.js`、`segments.js`、`captions.main.js` | 口播業配：取得字幕、切窗與合併（純函式）、在播放器上標記；`captions.main.js` 跑在 `world: "MAIN"` 呼叫播放器 API |
 | `src/options/` | 設定頁 |
-| `src/popup/` | 工具列視窗：啟用或停用目前網站的通用隱藏 |
+| `src/popup/` | 工具列視窗：總開關、今日統計、最近錯誤，以及啟用或停用目前網站的通用隱藏 |
 | `src/generic/` | 通用隱藏：`ads.js` 寫狀態與偵測擋廣告提示、`ads.css` 隱藏版位、`site.js` 純函式 |
 | `src/background/ads.js` | 網站清單、動態註冊 content script |
 | `icons/` | `icon-source.png`（AI 生成的原圖）與 16／32／48／128 縮圖 |
@@ -30,7 +30,7 @@ content script 與 service worker 都依序載入 `settings.js`、`rules.js`、`
 - `youtubeFlags(settings) → { yt, shorts, shelves }`：`yt` 是 `'' | 'mark' | 'remove'`，另兩個是布林值；總開關關閉時全部為空。
 - `isSuspicious(signals) → boolean`：是否值得送 LLM。
 - 訊息 `getSettings`：content → background，回傳設定（不含 API key）。
-- 訊息 `classify`：content → background，`{ post: { key, text, author, domains } }`；回傳 `{ probabilities }`、`{ error }` 或 `{ stale: true }`（排隊期間 LLM 被關掉或提示相關設定改了；content 丟掉回應並重讀設定，再決定要不要問）。門檻由 content 套用，改門檻不必重新呼叫 API。
+- 訊息 `classify`：content → background，`{ post: { key, text, author, domains } }`；回傳 `{ probabilities }`、`{ error, transient? }`（`transient` 是暫時性錯誤，content 在 60 秒後的下一次掃描重問，每則最多 3 次）或 `{ stale: true }`（排隊期間 LLM 被關掉或提示相關設定改了；content 丟掉回應並重讀設定，再決定要不要問）。門檻由 content 套用，改門檻不必重新呼叫 API。
 - 訊息 `hidden`：content → background，累計隱藏數。
 - 訊息 `settings`：background → FB 與 YouTube 分頁，設定或金鑰改變時推送；多次改變排隊處理，最後送到的一定是最新值。
 - 訊息 `testKey`：options → background；回傳回應的欄位名稱與型別。
@@ -52,7 +52,7 @@ content script 與 service worker 都依序載入 `settings.js`、`rules.js`、`
 6. 用該網址以 `fmt=json3` 重新抓（去掉 `tlang`）。MAIN world 只回傳網址與說明欄文字，抓取與判斷在 content script。
 7. `chunkTranscript(cues)`：約 30 秒一窗、重疊 5 秒。`hasSponsorHint(text, description)` 沒過就結束。
 8. 訊息 `segments`：content → background，`{ videoId, windows }`；回傳每窗機率或 `{ error }`。每窗一題 `choice`（`content`／`sponsor`），超過 10 題分批，沿用重試、每日上限與 badge。
-9. 原始機率快取在 `storage.local`（key：模型＋提示版本＋`videoId`，最多 500 部）；content 用目前門檻跑 `mergeSegments`。
+9. 原始機率快取在 `storage.local`（key：模型＋提示版本＋`videoId`，最多 500 部）；有時間窗沒結果時不寫快取。content 用目前門檻跑 `mergeSegments`：重疊的業配窗合併，和相鄰非業配窗重疊的 5 秒裁掉。
 10. 標記是 `.ytp-progress-bar` 上我們自己的元素；跳過是設定 `video.currentTime`。
 
 ## 推薦依興趣判斷
@@ -83,15 +83,17 @@ content script 與 service worker 都依序載入 `settings.js`、`rules.js`、`
 
 ## 儲存
 - `chrome.storage.local`：設定與 API key。設為 `TRUSTED_CONTEXTS`，content script 讀不到，改由 background 用訊息推送設定。
-- `chrome.storage.session`：判斷結果快取（key 是模型、提示簽章與內容的 hash）。
+- `chrome.storage.session`：判斷結果快取（key 是模型、提示簽章與送出內容的 hash），以及已計入隱藏數的貼文（`h:` 開頭）。
 - 每日計數與統計存 `storage.local`，依太平洋時間換日（與 RPD 重置一致）。
 
 ## 錯誤處理
 | 情況 | 行為 |
 |---|---|
 | 429 | 指數退避重試，badge 顯示警示 |
-| 401 / 403、金鑰無效的 400、連續 3 次 400 | badge 與設定頁顯示錯誤，暫停呼叫直到設定或金鑰變更 |
-| 其他單次 400 | 記錄錯誤但不暫停（可能只是某則內容被安全機制擋下） |
+| 5xx、斷線、逾時 | 重試 2 次（1 秒、2 秒），仍失敗就回報 `transient` |
+| 401 / 403 / 404、金鑰無效的 400、連續 3 批整批 400 | badge 與設定頁顯示錯誤，暫停呼叫直到設定或金鑰變更 |
+| 其他 400 | 對半拆開重送，找出被擋的那則；其他貼文照常有結果。整批都被擋才記錄錯誤 |
+| 回應缺少某一題 | 只有那題沒有結果；全部都缺才算錯誤 |
 | 網路失敗 | 貼文不隱藏 |
 | 達每日上限 | 只用本地規則 |
 | 拿不到字幕 | 重試一次後放棄，不標記 |

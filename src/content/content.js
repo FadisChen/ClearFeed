@@ -3,6 +3,8 @@
   const UNIT = '[aria-posinset]';
   const MARGIN = 1500;
   const MAX_SCANS = 5;
+  const RETRY_MS = 60000;
+  const MAX_RETRIES = 3;
 
   let settings = null;
   let scanTimer = null;
@@ -15,6 +17,8 @@
   const texts = (nodes) => nodes.map((n) => F.normalize(n.textContent)).filter((t) => t && t.length <= 30);
   const roleText = (unit, role) =>
     unit.querySelector(`[data-ad-rendering-role="${role}"]`)?.innerText || '';
+  /** 單元的內容，不含我們自己插入的列。 */
+  const ownContent = (unit) => [...unit.children].filter((c) => !/\bfbad-/.test(c.className));
   const byId = (id) => document.getElementById(id);
 
   function send(message) {
@@ -29,9 +33,7 @@
     // 只取開頭：按「查看更多」後內文變長，身分不能跟著變。
     const id = `${part('profile_name')}|${part('story_message').slice(0, 40)}`;
     if (id !== '|') return F.hashText(id);
-    const rest = [...unit.children]
-      .filter((c) => !/\bfbad-/.test(c.className))
-      .map((c) => c.textContent).join('');
+    const rest = ownContent(unit).map((c) => c.textContent).join('');
     return rest.length > 20 ? F.hashText(rest.slice(0, 300)) : null;
   }
 
@@ -47,6 +49,7 @@
   }
 
   function extractSignals(unit) {
+    const visible = ownContent(unit).map((c) => c.innerText || '').join('\n');
     const useLabels = all(unit, 'svg use').map((u) => F.resolveLabel(u, byId)).filter((t) => t && t.length <= 30);
     const linkLabels = texts(all(unit, 'a[role="link"]')).filter(F.isSponsoredLabel);
     // 只看最上層的標頭，分享貼文內層的「追蹤」不算。
@@ -55,13 +58,13 @@
     return {
       labels: [...new Set([...useLabels, ...linkLabels])],
       headerButtons,
-      headerLines: (unit.innerText || '').split('\n').map(F.normalize).filter(Boolean).slice(0, 8),
+      headerLines: visible.split('\n').map(F.normalize).filter(Boolean).slice(0, 8),
       actionTexts: texts(all(unit, 'a[role="link"], [role="button"]')),
       hasReelLink: Boolean(unit.querySelector('a[href*="/reel/"]')),
       hasReelHeading: texts(all(unit, 'h2, h3, h4')).some((t) => /^Reels/.test(t)),
       domains: externalDomains(unit),
       author: F.normalize(roleText(unit, 'profile_name')).slice(0, 80),
-      text: (roleText(unit, 'story_message') || unit.innerText || '').slice(0, 600),
+      text: (roleText(unit, 'story_message') || visible).slice(0, 600),
     };
   }
 
@@ -82,12 +85,15 @@
     if (isFinal(st.signals)) return;
     // 追蹤按鈕可能晚出現：問題種類變了就重問。
     const kind = wantsInterest(st.signals) ? 'recommended' : 'normal';
-    if (st.requested === kind) return;
+    // 暫時性錯誤過一陣子再問。
+    const retry = Boolean(st.retryAt) && Date.now() >= st.retryAt;
+    if (st.requested === kind && !retry) return;
     if (kind === 'normal' && settings.llmScope === 'suspicious' && !F.isSuspicious(st.signals)) return;
     const { text, author, domains } = st.signals;
     if (!text.trim()) return;
 
     st.requested = kind;
+    st.retryAt = null;
     st.probabilities = null;
     st.error = null;
     render(unit, st);
@@ -103,6 +109,10 @@
     }
     st.probabilities = response?.probabilities || null;
     st.error = response?.error || (response ? null : '無法連線背景程式');
+    if (response?.transient && (st.retries || 0) < MAX_RETRIES) {
+      st.retries = (st.retries || 0) + 1;
+      st.retryAt = Date.now() + RETRY_MS;
+    }
     render(unit, st);
   }
 
@@ -238,6 +248,7 @@
         st.requested = false;
         st.probabilities = null;
         st.error = null;
+        st.retries = 0;
       }
       st.scans = 0;
       render(unit, st);

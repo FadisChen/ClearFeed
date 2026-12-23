@@ -108,8 +108,20 @@
   const pacificDay = (date = new Date()) =>
     new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(date);
 
+  /** 設定頁與 popup 共用的今日統計與最近錯誤文字；沒有錯誤時 error 是空字串。 */
+  function describeStatus(stats, lastError) {
+    const s = stats && stats.day === pacificDay() ? stats : { hidden: 0, requests: 0, tokens: 0 };
+    return {
+      stats: `隱藏 ${s.hidden} 則・API 呼叫 ${s.requests} 次・token ${s.tokens}`,
+      error: lastError
+        ? `最近的錯誤（${new Date(lastError.at).toLocaleTimeString()}）：${lastError.status || ''} ${lastError.message}`
+          + (lastError.blocking ? '（已暫停呼叫，修改設定或金鑰後恢復）' : '')
+        : '',
+    };
+  }
+
   return {
     CATEGORIES, CATEGORY_LABELS, DEFAULTS,
-    mergeSettings, enabledCategories, llmSignature, llmActive, pacificDay, youtubeFlags, youtubeSponsorMode, adMode,
+    mergeSettings, enabledCategories, llmSignature, llmActive, pacificDay, youtubeFlags, youtubeSponsorMode, adMode, describeStatus,
   };
 });

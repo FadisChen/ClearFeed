@@ -45,13 +45,18 @@
       || TRANSCRIPT_HINTS.some((hint) => String(text || '').includes(hint));
   }
 
+  /** 業配窗和相鄰的非業配窗重疊的部分裁掉，避免跳過正片。沒有結果的鄰窗不當依據。 */
   function mergeSegments(windows, probabilities, threshold) {
+    const isSponsor = (i) => probabilities[i]?.sponsor >= threshold;
+    const isContent = (i) => Boolean(windows[i] && probabilities[i]) && !isSponsor(i);
     const segments = [];
     windows.forEach((w, i) => {
-      if (!(probabilities[i] && probabilities[i].sponsor >= threshold)) return;
+      if (!isSponsor(i)) return;
+      const start = isContent(i - 1) ? Math.max(w.start, windows[i - 1].end) : w.start;
+      const end = isContent(i + 1) ? Math.min(w.end, windows[i + 1].start) : w.end;
       const previous = segments[segments.length - 1];
-      if (previous && w.start <= previous.end) previous.end = Math.max(previous.end, w.end);
-      else segments.push({ start: w.start, end: w.end });
+      if (previous && start <= previous.end) previous.end = Math.max(previous.end, end);
+      else segments.push({ start, end });
     });
     return segments;
   }

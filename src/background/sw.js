@@ -4,6 +4,7 @@ const F = globalThis.FBAD;
 const BATCH_SIZE = 10;
 const DEBOUNCE_MS = 300;
 const RETRIES_429 = 3;
+const RETRIES_TRANSIENT = 2;
 const MAX_BAD_REQUESTS = 3;
 const MAX_CACHED_VIDEOS = 500;
 const MAX_WINDOWS = 1000;
@@ -12,7 +13,6 @@ let pending = [];
 let timer = null;
 let badRequests = 0;
 const inFlight = new Map();
-const hiddenKeys = new Set();
 
 // content script 只透過訊息拿設定，碰不到 storage 裡的 API key。
 try {
@@ -33,10 +33,11 @@ async function readStats() {
   return stats && stats.day === day ? stats : { day, requests: 0, tokens: 0, hidden: 0 };
 }
 
+/** change 回傳 false 代表沒有變動，不必寫入。 */
 function updateStats(change) {
   statsChain = statsChain.then(async () => {
     const stats = await readStats();
-    change(stats);
+    if (await change(stats) === false) return;
     await chrome.storage.local.set({ stats });
     await updateBadge(stats);
   }).catch((e) => console.error('stats', e));
@@ -60,6 +61,14 @@ async function clearError() {
   await updateBadge();
 }
 
+/** 記在 session：service worker 休眠後重新啟動，同一則不能再算一次。 */
+const countHidden = (key) => updateStats(async (stats) => {
+  const id = `h:${key}`;
+  if ((await chrome.storage.session.get(id))[id]) return false;
+  await chrome.storage.session.set({ [id]: true });
+  stats.hidden += 1;
+});
+
 // --- API ---
 async function post(apiKey, body) {
   const res = await fetch(F.ENDPOINT, {
@@ -67,7 +76,7 @@ async function post(apiKey, body) {
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(20000),
-  });
+  }).catch((e) => { throw Object.assign(new Error(e.message), { transient: true }); });
   const json = await res.json().catch(() => null);
   await updateStats((s) => {
     s.requests += 1;
@@ -76,6 +85,7 @@ async function post(apiKey, body) {
   if (res.ok) return json;
   const error = new Error(json?.error?.message || `HTTP ${res.status}`);
   error.status = res.status;
+  error.transient = res.status === 429 || res.status >= 500;
   throw error;
 }
 
@@ -86,18 +96,21 @@ async function callWithRetry(apiKey, body, stillWanted) {
     try {
       return await post(apiKey, body);
     } catch (e) {
-      if (e.status !== 429 || attempt >= RETRIES_429) throw e;
+      if (!e.transient || attempt >= (e.status === 429 ? RETRIES_429 : RETRIES_TRANSIENT)) throw e;
       await new Promise((r) => setTimeout(r, 1000 * 2 ** attempt));
     }
   }
 }
 
+const isKeyError = (e) => /api.?key/i.test(e.message);
+
 async function recordFailure(e) {
   if (!e.status) return setError(0, e.message, false);
   if (e.status === 400) badRequests += 1;
   // 單次 400 可能只是某則內容被安全機制擋下，不能因此停掉全部。
-  const blocking = e.status === 401 || e.status === 403
-    || (e.status === 400 && (/api.?key/i.test(e.message) || badRequests >= MAX_BAD_REQUESTS));
+  // 404 是模型不存在，重送也不會好。
+  const blocking = [401, 403, 404].includes(e.status)
+    || (e.status === 400 && (isKeyError(e) || badRequests >= MAX_BAD_REQUESTS));
   return setError(e.status, e.message, blocking);
 }
 
@@ -111,15 +124,56 @@ async function checkQuota(settings) {
   return { apiKey, lastError, blocked };
 }
 
+/**
+ * 問一批題目。results 和 items 一一對應：{ probabilities } 或 { error, transient? }。
+ * failure 是整批層級的失敗（已記錄）；單題被擋或缺答案只反映在該題。設定已變更時丟出 stale。
+ */
+async function ask(items, build, stillWanted) {
+  let failure = null;
+  let rejected = null;
+
+  async function send(part) {
+    try {
+      const { apiKey, blocked } = await checkQuota(await getSettings());
+      if (blocked) throw Object.assign(new Error(blocked), { blocked: true });
+      const json = await callWithRetry(apiKey, build(part), stillWanted);
+      return F.parseResponse(json, part.length)
+        .map((probabilities) => (probabilities ? { probabilities } : { error: '回應缺少這一題的結果' }));
+    } catch (e) {
+      if (e.stale) throw e;
+      if (e.status === 400 && !isKeyError(e)) {
+        rejected = e;
+        if (part.length === 1) return [{ error: e.message }];
+        // 可能只是其中一則被擋：拆開重送，找出是哪一則。
+        const middle = Math.ceil(part.length / 2);
+        const head = await send(part.slice(0, middle));
+        const rest = part.slice(middle);
+        return head.concat(failure ? rest.map(() => failed(failure)) : await send(rest));
+      }
+      failure = e;
+      return part.map(() => failed(e));
+    }
+  }
+  const failed = (e) => ({ error: e.message, ...(e.transient && { transient: true }) });
+
+  const results = await send(items);
+  if (!results.some((r) => r.probabilities)) failure ??= rejected;
+  if (failure) {
+    if (!failure.blocked) await recordFailure(failure);
+  } else {
+    badRequests = 0;
+    if ((await chrome.storage.local.get('lastError')).lastError) await clearError();
+  }
+  return { results, failure };
+}
+
 async function runBatch(batch) {
   const settings = await getSettings();
-  const { apiKey, lastError, blocked } = await checkQuota(settings);
   const fail = (error) => batch.forEach((item) => item.resolve({ error }));
   // stale：判斷依據的設定已經過時，content script 丟掉這次回應、需要時重問。
   const discard = (items) => items.forEach((item) => item.resolve({ stale: true }));
 
   if (!F.llmActive(settings)) return discard(batch);
-  if (blocked) return fail(blocked);
   if (!F.enabledCategories(settings).length) return fail('沒有啟用任何類別');
 
   // cacheKey 是排隊當下的設定算的；設定改過的項目不能用新提示詢問後寫進舊 key。
@@ -129,17 +183,14 @@ async function runBatch(batch) {
   if (!batch.length) return;
 
   try {
-    const json = await callWithRetry(apiKey, F.buildRequest(batch.map((i) => i.post), settings),
+    const { results } = await ask(batch, (items) => F.buildRequest(items.map((i) => i.post), settings),
       async () => F.llmActive(await getSettings()));
-    const results = F.parseResponse(json, batch.length);
-    badRequests = 0;
-    if (lastError) await clearError();
-    await chrome.storage.session.set(Object.fromEntries(batch.map((item, i) => [item.cacheKey, results[i]])));
-    batch.forEach((item, i) => item.resolve({ probabilities: results[i] }));
+    const answered = batch.flatMap((item, i) => (results[i].probabilities ? [[item.cacheKey, results[i].probabilities]] : []));
+    await chrome.storage.session.set(Object.fromEntries(answered));
+    batch.forEach((item, i) => item.resolve(results[i]));
   } catch (e) {
-    if (e.stale) return discard(batch);
-    await recordFailure(e);
-    fail(e.message);
+    if (e.stale) discard(batch);
+    else fail(e.message);
   }
 }
 
@@ -152,7 +203,8 @@ function flush() {
 
 async function classify(post) {
   const signature = F.llmSignature(await getSettings());
-  const cacheKey = `c:${F.hashText(`${F.MODEL}|${signature}|${post.kind}|${post.key}`)}`;
+  // post.key 只含作者與內文開頭，不同貼文可能相同，所以連送出的內容一起算。
+  const cacheKey = `c:${F.hashText(JSON.stringify([F.MODEL, signature, post.kind, post.key, post.text, post.author, post.domains]))}`;
   const cached = (await chrome.storage.session.get(cacheKey))[cacheKey];
   if (cached) return { probabilities: cached };
   if (inFlight.has(cacheKey)) return inFlight.get(cacheKey);
@@ -201,21 +253,17 @@ async function judgeSegments(key, windows) {
 
   const probabilities = [];
   for (let i = 0; i < windows.length; i += BATCH_SIZE) {
-    const { apiKey, lastError, blocked } = await checkQuota(await getSettings());
-    if (blocked) return { error: blocked };
-    const batch = windows.slice(i, i + BATCH_SIZE);
     try {
-      const json = await callWithRetry(apiKey, F.buildSegmentRequest(batch), wanted);
-      probabilities.push(...F.parseResponse(json, batch.length));
-      badRequests = 0;
-      if (lastError) await clearError();
+      const { results, failure } = await ask(windows.slice(i, i + BATCH_SIZE), F.buildSegmentRequest, wanted);
+      if (failure) return { error: failure.message };
+      probabilities.push(...results.map((r) => r.probabilities || null));
     } catch (e) {
       if (e.stale) return off;
-      await recordFailure(e);
-      return { error: e.message };
+      throw e;
     }
   }
-  await writeSegmentCache(key, probabilities);
+  // 快取不會過期，缺結果的不能存。
+  if (probabilities.every(Boolean)) await writeSegmentCache(key, probabilities);
   return { probabilities };
 }
 
@@ -262,10 +310,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       ? setAdSite(message.origin, message.on, message.tabId)
       : Promise.resolve({ error: '不允許的來源' })),
     hidden: async () => {
-      if (!hiddenKeys.has(message.key)) {
-        hiddenKeys.add(message.key);
-        await updateStats((s) => { s.hidden += 1; });
-      }
+      await countHidden(message.key);
       return {};
     },
     testKey: () => (sender.url?.startsWith(chrome.runtime.getURL('src/options/'))
